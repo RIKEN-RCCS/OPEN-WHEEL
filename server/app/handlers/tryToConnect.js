@@ -10,6 +10,10 @@ const logger = getLogger();
 import { remoteHost, verboseSsh } from "../db/db.js";
 import { askPassword } from "../core/sshManager.js";
 
+const _internal = {
+  SshClientWrapper
+};
+
 /**
  * try to connect remote host via ssh
  * @param {string} clientID - socketIO client's ID string
@@ -22,7 +26,7 @@ async function onTryToConnect(clientID, hostInfo, cb) {
   if (verboseSsh) {
     hostInfo.sshOpt = ["-vvv"];
   }
-  const ssh = new SshClientWrapper(hostInfo);
+  const ssh = new _internal.SshClientWrapper(hostInfo);
   logger.debug(`try to connect ${hostInfo.user}@${hostInfo.host}:${hostInfo.port}`);
 
   try {
@@ -45,5 +49,6 @@ async function onTryToConnectById(clientID, id, cb) {
 
 export {
   onTryToConnectById,
-  onTryToConnect
+  onTryToConnect,
+  _internal
 };
