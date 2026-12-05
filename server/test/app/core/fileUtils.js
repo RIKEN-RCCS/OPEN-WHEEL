@@ -520,7 +520,9 @@ describe("#saveFile", ()=>{
       ext: ".txt"
     });
     pathMock.dirname.onCall(0).returns("/home/user/project"); //最初の dirname 呼び出し
-    pathMock.join.callsFake((dir, file)=>`${dir}/${file}`);
+    pathMock.join.callsFake((dir, file)=>{
+      return `${dir}/${file}`;
+    });
 
     //1回目の pathExists で true (.git が見つかる)
     fsMock.pathExists.resolves(true);
@@ -557,7 +559,9 @@ describe("#saveFile", ()=>{
     pathMock.dirname.onCall(1).returns("/home/user/project");
     pathMock.dirname.onCall(2).returns("/home/user");
 
-    pathMock.join.callsFake((dir, file)=>`${dir}/${file}`);
+    pathMock.join.callsFake((dir, file)=>{
+      return `${dir}/${file}`;
+    });
 
     //.git が最初のチェックでは見つからない(false) -> 次の階層で見つかる(true)
     fsMock.pathExists.onCall(0).resolves(false);

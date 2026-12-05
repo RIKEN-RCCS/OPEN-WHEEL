@@ -49,7 +49,9 @@ describe("#setTaskState", ()=>{
 
     //eventEmitters は 直接 Map ではなく { get: function } の形を取る
     rewireExecUtils.__set__("eventEmitters", {
-      get: sinon.stub().callsFake((key)=>eventEmittersMock.get(key))
+      get: sinon.stub().callsFake((key)=>{
+        return eventEmittersMock.get(key);
+      })
     });
   });
 

@@ -902,7 +902,13 @@ describe("#ls", ()=>{
   it("should filter out entries if allFilter does not match", async ()=>{
     //readdir が2つのエントリを返すが、allFilter に合わないものは除外
     fsMock.readdir.resolves(["keepThis", "skipThis"]);
-    fsMock.lstat.resolves({ isDirectory: ()=>true, isFile: ()=>false, isSymbolicLink: ()=>false });
+    fsMock.lstat.resolves({ isDirectory: ()=>{
+      return true;
+    }, isFile: ()=>{
+      return false;
+    }, isSymbolicLink: ()=>{
+      return false;
+    } });
     isComponentDirMock.resolves(false);
 
     //allFilter を /keep/ に
@@ -924,14 +930,26 @@ describe("#ls", ()=>{
     //"okDir" 用の lstat は正常返却(ディレクトリ)
     fsMock.lstat.callsFake(async (pathName)=>{
       if (pathName.endsWith("okDir")) {
-        return { isDirectory: ()=>true, isFile: ()=>false, isSymbolicLink: ()=>false };
+        return { isDirectory: ()=>{
+          return true;
+        }, isFile: ()=>{
+          return false;
+        }, isSymbolicLink: ()=>{
+          return false;
+        } };
       }
       if (pathName.endsWith("badEntry")) {
         //lstat で何らかのエラー発生 => そのエントリはスキップ
         throw new Error("some lstat error");
       }
       //"okFile"
-      return { isDirectory: ()=>false, isFile: ()=>true, isSymbolicLink: ()=>false };
+      return { isDirectory: ()=>{
+        return false;
+      }, isFile: ()=>{
+        return true;
+      }, isSymbolicLink: ()=>{
+        return false;
+      } };
     });
 
     //ディレクトリかつ sendDirname = true => ディレクトリ配列へ
@@ -941,18 +959,34 @@ describe("#ls", ()=>{
     const result = await ls("/dummy/path");
     //badEntry はスキップされ、okDir と okFile が帰ってくる
     expect(result).to.have.lengthOf(2);
-    expect(result.some((e)=>e.name === "okDir" && e.type === "dir")).to.be.true;
-    expect(result.some((e)=>e.name === "okFile" && e.type === "file")).to.be.true;
+    expect(result.some((e)=>{
+      return e.name === "okDir" && e.type === "dir";
+    })).to.be.true;
+    expect(result.some((e)=>{
+      return e.name === "okFile" && e.type === "file";
+    })).to.be.true;
   });
 
   it("should skip directories if sendDirname=false, skip files if sendFilename=false", async ()=>{
     fsMock.readdir.resolves(["someDir", "someFile"]);
     fsMock.lstat.callsFake(async (pathName)=>{
       if (pathName.endsWith("someDir")) {
-        return { isDirectory: ()=>true, isFile: ()=>false, isSymbolicLink: ()=>false };
+        return { isDirectory: ()=>{
+          return true;
+        }, isFile: ()=>{
+          return false;
+        }, isSymbolicLink: ()=>{
+          return false;
+        } };
       }
       //file
-      return { isDirectory: ()=>false, isFile: ()=>true, isSymbolicLink: ()=>false };
+      return { isDirectory: ()=>{
+        return false;
+      }, isFile: ()=>{
+        return true;
+      }, isSymbolicLink: ()=>{
+        return false;
+      } };
     });
     isComponentDirMock.resolves(false);
 
@@ -975,9 +1009,21 @@ describe("#ls", ()=>{
     //file1 / file2 は isFile
     fsMock.lstat.callsFake(async (pathName)=>{
       if (pathName.endsWith("dirA") || pathName.endsWith("dirB")) {
-        return { isDirectory: ()=>true, isFile: ()=>false, isSymbolicLink: ()=>false };
+        return { isDirectory: ()=>{
+          return true;
+        }, isFile: ()=>{
+          return false;
+        }, isSymbolicLink: ()=>{
+          return false;
+        } };
       }
-      return { isDirectory: ()=>false, isFile: ()=>true, isSymbolicLink: ()=>false };
+      return { isDirectory: ()=>{
+        return false;
+      }, isFile: ()=>{
+        return true;
+      }, isSymbolicLink: ()=>{
+        return false;
+      } };
     });
     isComponentDirMock.resolves(false);
 
@@ -991,8 +1037,12 @@ describe("#ls", ()=>{
     //dirFilter=/dirA/ に合うのは dirA だけ
     //fileFilter=/\.txt$/ に合うのは file1.txt だけ
     expect(result).to.have.lengthOf(2);
-    expect(result.some((e)=>e.name === "dirA")).to.be.true;
-    expect(result.some((e)=>e.name === "file1.txt")).to.be.true;
+    expect(result.some((e)=>{
+      return e.name === "dirA";
+    })).to.be.true;
+    expect(result.some((e)=>{
+      return e.name === "file1.txt";
+    })).to.be.true;
     //dirB, file2.log は除外
   });
 
@@ -1002,19 +1052,33 @@ describe("#ls", ()=>{
     fsMock.lstat.callsFake(async (_pathName)=>{
       //シンボリックリンク扱い
       return {
-        isDirectory: ()=>false,
-        isFile: ()=>false,
-        isSymbolicLink: ()=>true
+        isDirectory: ()=>{
+          return false;
+        },
+        isFile: ()=>{
+          return false;
+        },
+        isSymbolicLink: ()=>{
+          return true;
+        }
       };
     });
 
     //stat の結果でディレクトリ or ファイルに振り分け
     fsMock.stat.callsFake(async (pathName)=>{
       if (pathName.endsWith("linkToDir")) {
-        return { isDirectory: ()=>true, isFile: ()=>false };
+        return { isDirectory: ()=>{
+          return true;
+        }, isFile: ()=>{
+          return false;
+        } };
       }
       //linkToFile
-      return { isDirectory: ()=>false, isFile: ()=>true };
+      return { isDirectory: ()=>{
+        return false;
+      }, isFile: ()=>{
+        return true;
+      } };
     });
 
     isComponentDirMock.resolves(true); //シンボリックリンク先ディレクトリが componentDir という想定
@@ -1023,13 +1087,17 @@ describe("#ls", ()=>{
     expect(result).to.have.lengthOf(2);
 
     //linkToDir: type=dir, islink=true, isComponentDir=true
-    const dirLink = result.find((e)=>e.name === "linkToDir");
+    const dirLink = result.find((e)=>{
+      return e.name === "linkToDir";
+    });
     expect(dirLink.type).to.equal("dir");
     expect(dirLink.islink).to.be.true;
     expect(dirLink.isComponentDir).to.be.true;
 
     //linkToFile: type=file, islink=true
-    const fileLink = result.find((e)=>e.name === "linkToFile");
+    const fileLink = result.find((e)=>{
+      return e.name === "linkToFile";
+    });
     expect(fileLink.type).to.equal("file");
     expect(fileLink.islink).to.be.true;
   });
@@ -1038,9 +1106,15 @@ describe("#ls", ()=>{
     fsMock.readdir.resolves(["brokenLink"]);
 
     fsMock.lstat.resolves({
-      isDirectory: ()=>false,
-      isFile: ()=>false,
-      isSymbolicLink: ()=>true
+      isDirectory: ()=>{
+        return false;
+      },
+      isFile: ()=>{
+        return false;
+      },
+      isSymbolicLink: ()=>{
+        return true;
+      }
     });
 
     //fs.stat が ENOENT エラーを投げる
@@ -1058,9 +1132,15 @@ describe("#ls", ()=>{
   it("should throw an error if symbolic link stat error is not ENOENT", async ()=>{
     fsMock.readdir.resolves(["someLink"]);
     fsMock.lstat.resolves({
-      isDirectory: ()=>false,
-      isFile: ()=>false,
-      isSymbolicLink: ()=>true
+      isDirectory: ()=>{
+        return false;
+      },
+      isFile: ()=>{
+        return false;
+      },
+      isSymbolicLink: ()=>{
+        return true;
+      }
     });
     //stat が EACCES など ENOENT 以外のエラー
     fsMock.stat.rejects({ code: "EACCES", message: "permission denied" });
@@ -1090,9 +1170,15 @@ describe("#ls", ()=>{
     //eslint-disable-next-line no-unused-vars
     fsMock.lstat.callsFake(async (_fullPath)=>{
       return {
-        isDirectory: ()=>false,
-        isFile: ()=>true,
-        isSymbolicLink: ()=>false
+        isDirectory: ()=>{
+          return false;
+        },
+        isFile: ()=>{
+          return true;
+        },
+        isSymbolicLink: ()=>{
+          return false;
+        }
       };
     });
     //isComponentDir は呼ばれない(ファイルのみなので)
@@ -1106,13 +1192,19 @@ describe("#ls", ()=>{
     //連番ファイル "file_001.txt" "file_002.txt" が１つの glob (snd) にバンドルされる
     expect(result).to.have.lengthOf(3);
 
-    const sndItem = result.find((e)=>e.type === "snd");
+    const sndItem = result.find((e)=>{
+      return e.type === "snd";
+    });
     expect(sndItem.name).to.equal("file_*.txt");
 
-    const file003 = result.find((e)=>e.name === "file_003.log");
+    const file003 = result.find((e)=>{
+      return e.name === "file_003.log";
+    });
     expect(file003.type).to.equal("file");
 
-    const normalFile = result.find((e)=>e.name === "normal.txt");
+    const normalFile = result.find((e)=>{
+      return e.name === "normal.txt";
+    });
     expect(normalFile.type).to.equal("file");
   });
 
@@ -1121,10 +1213,22 @@ describe("#ls", ()=>{
     fsMock.readdir.resolves(["zzzFile", "aaaDir", "midFile"]);
     fsMock.lstat.callsFake(async (p)=>{
       if (p.endsWith("zzzFile") || p.endsWith("midFile")) {
-        return { isDirectory: ()=>false, isFile: ()=>true, isSymbolicLink: ()=>false };
+        return { isDirectory: ()=>{
+          return false;
+        }, isFile: ()=>{
+          return true;
+        }, isSymbolicLink: ()=>{
+          return false;
+        } };
       }
       //aaaDir
-      return { isDirectory: ()=>true, isFile: ()=>false, isSymbolicLink: ()=>false };
+      return { isDirectory: ()=>{
+        return true;
+      }, isFile: ()=>{
+        return false;
+      }, isSymbolicLink: ()=>{
+        return false;
+      } };
     });
     isComponentDirMock.resolves(false);
 
@@ -1141,12 +1245,22 @@ describe("#ls", ()=>{
     fsMock.readdir.resolves(["linkDir"]);
     //シンボリックリンク
     fsMock.lstat.resolves({
-      isDirectory: ()=>false,
-      isFile: ()=>false,
-      isSymbolicLink: ()=>true
+      isDirectory: ()=>{
+        return false;
+      },
+      isFile: ()=>{
+        return false;
+      },
+      isSymbolicLink: ()=>{
+        return true;
+      }
     });
     //シンボリックリンク先はディレクトリ
-    fsMock.stat.resolves({ isDirectory: ()=>true, isFile: ()=>false });
+    fsMock.stat.resolves({ isDirectory: ()=>{
+      return true;
+    }, isFile: ()=>{
+      return false;
+    } });
 
     const options = {
       sendDirname: true,
@@ -1164,12 +1278,22 @@ describe("#ls", ()=>{
     fsMock.readdir.resolves(["linkFile"]);
     //シンボリックリンク
     fsMock.lstat.resolves({
-      isDirectory: ()=>false,
-      isFile: ()=>false,
-      isSymbolicLink: ()=>true
+      isDirectory: ()=>{
+        return false;
+      },
+      isFile: ()=>{
+        return false;
+      },
+      isSymbolicLink: ()=>{
+        return true;
+      }
     });
     //シンボリックリンク先はファイル
-    fsMock.stat.resolves({ isDirectory: ()=>false, isFile: ()=>true });
+    fsMock.stat.resolves({ isDirectory: ()=>{
+      return false;
+    }, isFile: ()=>{
+      return true;
+    } });
 
     const options = {
       sendFilename: true,
