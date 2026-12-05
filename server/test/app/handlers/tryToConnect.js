@@ -44,7 +44,22 @@ describe("tryToConnect UT", ()=>{
     canConnect.rejects(err);
     const cb = sinon.stub();
     await onTryToConnect("clientID", hostInfo(), cb);
-    expect(cb.calledOnceWith(err)).to.be.true;
+    expect(cb.calledOnce).to.be.true;
+    //the argument is sent to the browser through Socket.IO (JSON); the message of an Error is lost there
+    const sent = JSON.parse(JSON.stringify(cb.firstCall.args[0]));
+    expect(sent.message).to.equal("ssh: connect to host remote.example port 22: Connection refused");
+    expect(sent.code).to.equal("CONNECTION_REFUSED");
+  });
+  it("should keep the properties of HostKeyError which the browser uses", async ()=>{
+    const err = new Error("host key verification failed");
+    err.code = "HostKeyError";
+    err.host = "remote.example";
+    err.lineNumber = "3";
+    canConnect.rejects(err);
+    const cb = sinon.stub();
+    await onTryToConnect("clientID", hostInfo(), cb);
+    const sent = JSON.parse(JSON.stringify(cb.firstCall.args[0]));
+    expect(sent).to.include({ code: "HostKeyError", host: "remote.example", lineNumber: "3" });
   });
   //ssh-client-wrapper >= 3.4.6 returns a Promise from disconnect() which is rejected if the
   //master connection can not be closed; the connection check itself has succeeded
