@@ -39,7 +39,12 @@ async function onTryToConnect(clientID, hostInfo, cb) {
     notifyUser("default", "connection test failed:", err);
     return cb(err);
   }
-  ssh.disconnect();
+  try {
+    await ssh.disconnect();
+  } catch (err) {
+    //the connection check itself has succeeded
+    logger.warn(`disconnect from ${hostInfo.host} after the connection check failed`, err);
+  }
   return cb("success");
 }
 async function onTryToConnectById(clientID, id, cb) {

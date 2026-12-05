@@ -6,6 +6,7 @@
 import SshClientWrapper from "ssh-client-wrapper";
 import { emitAll } from "../handlers/commUtils.js";
 import { verboseSsh } from "../db/db.js";
+import { getLogger } from "../logSettings.js";
 
 const _internal = {
   db: new Map(),
@@ -129,7 +130,10 @@ function removeSsh(projectRootDir) {
       clearDB = false;
       continue;
     }
-    e.ssh.disconnect();
+    //disconnect() returns a Promise which is rejected if the master connection can not be closed
+    Promise.resolve(e.ssh.disconnect()).catch((err)=>{
+      getLogger(projectRootDir).warn(`disconnect from ${e.hostinfo?.host} failed`, err);
+    });
   }
   if (clearDB) {
     _internal.db.get(projectRootDir).clear();
@@ -230,13 +234,17 @@ async function createSsh(projectRootDir, remoteHostName, hostinfo, clientID, isS
     if (e.reason === "CANCELED") {
       throw e;
     }
-    if (e.message === "Control socket creation failed") {
+    if (e.code === "CONTROL_SOCKET_FAILED" || e.message === "Control socket creation failed") {
       e.message += "you can avoid this error by using SSH_CONTROL_PERSIST_DIR environment variable\n";
       e.message += "please refer to https://riken-rccs.github.io/OPEN-WHEEL/attention";
 
       throw e;
     }
-    throw new Error("ssh connection failed due to unknown reason");
+    //keep the cause (e.g. "Connection refused") so that the user can see why the connection failed
+    //e.code, e.output (the tail of the output of ssh) are set by ssh-client-wrapper
+    const err = new Error(`ssh connection failed (${remoteHostName}): ${e.message}`, { cause: e });
+    err.code = e.code;
+    throw err;
   }
   return ssh;
 }
