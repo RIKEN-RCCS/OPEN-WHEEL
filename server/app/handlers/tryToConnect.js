@@ -37,7 +37,9 @@ async function onTryToConnect(clientID, hostInfo, cb) {
       return cb("canceled");
     }
     notifyUser("default", "connection test failed:", err);
-    return cb(err);
+    //the message of an Error is not sent through Socket.IO, so send a plain object
+    //(code, host, output, lineNumber of HostKeyError etc. are kept)
+    return cb({ ...err, message: err.message });
   }
   try {
     await ssh.disconnect();
