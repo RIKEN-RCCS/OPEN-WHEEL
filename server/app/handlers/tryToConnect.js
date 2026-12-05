@@ -4,7 +4,8 @@
  * See License in the project root for the license information.
  */
 "use strict";
-const SshClientWrapper = require("ssh-client-wrapper");
+//ssh-client-wrapper 3.x is an ES module, require() returns its namespace object
+const SshClientWrapper = require("ssh-client-wrapper").default;
 const { getLogger } = require("../logSettings");
 const logger = getLogger();
 const { remoteHost } = require("../db/db");
@@ -33,9 +34,14 @@ async function onTryToConnect(clientID, hostInfo, cb) {
       return cb("canceled");
     }
     logger.error("tryToConnect failed with", err);
-    return cb(err);
+    //Error's message is not an enumerable property, so it is lost when the error is sent to the browser
+    return cb({ ...err, message: err.message });
   }
-  ssh.disconnect();
+  try {
+    await ssh.disconnect();
+  } catch (err) {
+    logger.warn(`disconnect from ${hostInfo.host} after the connection check failed`, err);
+  }
   return cb("success");
 }
 async function onTryToConnectById(clientID, id, cb) {
