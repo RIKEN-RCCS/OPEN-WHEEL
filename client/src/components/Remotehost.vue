@@ -277,6 +277,8 @@ export default {
               this.snackbarMessage = "remote host identification is different from the one stored in ~/.ssh/known_hosts";
             }
             this.openSnackbar = true;
+          } else if (rt.message) {
+            this.showSnackbar(`connection test failed: ${rt.message}`);
           }
         }
 

@@ -6,7 +6,8 @@
 "use strict";
 const path = require("path");
 const fs = require("fs-extra");
-const SshClientWrapper = require("ssh-client-wrapper");
+//ssh-client-wrapper 3.x is an ES module, require() returns its namespace object
+const SshClientWrapper = require("ssh-client-wrapper").default;
 
 //setup test framework
 const chai = require("chai");

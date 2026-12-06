@@ -4,7 +4,8 @@
  * See License in the project root for the license information.
  */
 "use strict";
-const SshClientWrapper = require("ssh-client-wrapper");
+//ssh-client-wrapper 3.x is an ES module, require() returns its namespace object
+const SshClientWrapper = require("ssh-client-wrapper").default;
 const path = require("path");
 
 //setup test framework

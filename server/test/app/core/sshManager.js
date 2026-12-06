@@ -9,6 +9,7 @@ const { expect } = require("chai");
 const { describe, it } = require("mocha");
 const sinon = require("sinon");
 const rewire = require("rewire");
+const net = require("node:net");
 
 describe("#hasEntry", ()=>{
   let rewireSshManager;
@@ -487,6 +488,38 @@ describe("#removeSsh", ()=>{
     //clearDBがfalseになる => mapはclearされないので残る
     expect(dbMock.get(projectRootDir).size).to.equal(2);
   });
+
+  //ssh-client-wrapper >= 3.4.6 returns a Promise from disconnect() which is rejected if the
+  //master connection can not be closed
+  it("should not leave an unhandled rejection when disconnect fails", async ()=>{
+    const projectRootDir = "disconnectFailDir";
+    const mapForDir = new Map();
+    mapForDir.set("hostA", { isStorage: false, hostinfo: { host: "hostA" }, ssh: { disconnect: sinon.stub().rejects(new Error("disconnect failed")) } });
+    dbMock.set(projectRootDir, mapForDir);
+    const uncaught = [];
+    const savedListeners = process.listeners("uncaughtException");
+    process.removeAllListeners("uncaughtException");
+    process.on("uncaughtException", (e)=>{
+      uncaught.push(e);
+    });
+
+    try {
+      removeSsh(projectRootDir);
+      await new Promise((resolve)=>{
+        setTimeout(resolve, 100);
+      });
+    } finally {
+      process.removeAllListeners("uncaughtException");
+
+      for (const listener of savedListeners) {
+        process.on("uncaughtException", listener);
+      }
+    }
+    expect(uncaught.map((e)=>{
+      return e.message;
+    })).to.be.empty;
+    expect(dbMock.get(projectRootDir).size).to.equal(0);
+  });
 });
 
 describe("#askPassword", ()=>{
@@ -815,17 +848,68 @@ describe("#createSsh", ()=>{
     }
   });
 
-  it("should throw generic error if unknown error happens during canConnect", async ()=>{
+  //aicshud/WHEEL#1065: the cause of the failure must reach the user
+  it("should keep the cause of the failure of canConnect in the error", async ()=>{
     hasEntryMock.returns(false);
 
-    const hostinfo = { id: "failUnknown" };
-    canConnectMock.rejects(new Error("Some random error"));
+    const hostinfo = { id: "failRefused", host: "remote.example", port: 2222 };
+    const original = new Error("ssh: connect to host remote.example port 2222: Connection refused");
+    original.code = "CONNECTION_REFUSED";
+    original.output = "ssh: connect to host remote.example port 2222: Connection refused\r\n";
+    canConnectMock.rejects(original);
 
+    let err;
     try {
-      await createSsh("/unknownProj", "unknownHost", hostinfo, "cidUnknown", false);
-      throw new Error("Expected error but none thrown");
-    } catch (err) {
-      expect(err.message).to.equal("ssh connection failed due to unknown reason");
+      await createSsh("/refusedProj", "refusedHost", hostinfo, "cidRefused", false);
+    } catch (e) {
+      err = e;
     }
+    expect(err).to.be.an("error");
+    expect(err.message).to.include("ssh connection failed");
+    expect(err.message).to.include("refusedHost");
+    expect(err.message).to.include("Connection refused");
+    expect(err.code).to.equal("CONNECTION_REFUSED");
+    expect(err.cause).to.equal(original);
+    expect(addSshMock.notCalled).to.be.true;
+  });
+});
+
+//aicshud/WHEEL#1066: uses the real ssh-client-wrapper and the ssh command of the test environment
+describe("#createSsh with a port which refuses the connection", function () {
+  this.timeout(30000);
+  let rewireSshManager;
+  let createSsh;
+  let port;
+  beforeEach(async ()=>{
+    //get a free port and close it so that the connection is refused
+    const server = net.createServer();
+    await new Promise((resolve)=>{
+      server.listen(0, "127.0.0.1", resolve);
+    });
+    port = server.address().port;
+    await new Promise((resolve)=>{
+      server.close(resolve);
+    });
+    rewireSshManager = rewire("../../../app/core/sshManager.js");
+    createSsh = rewireSshManager.__get__("createSsh");
+    rewireSshManager.__set__("askPassword", sinon.stub().resolves("dummyPassword"));
+  });
+  afterEach(()=>{
+    sinon.restore();
+  });
+  it("should be rejected within 10 seconds with the cause", async ()=>{
+    const hostinfo = { id: "refusedReal", name: "refusedReal", host: "127.0.0.1", port, user: "testuser" };
+    const start = Date.now();
+    let err;
+    try {
+      await createSsh("/refusedRealProj", "refusedReal", hostinfo, "cidRefusedReal", false);
+    } catch (e) {
+      err = e;
+    }
+    const elapsed = Date.now() - start;
+    expect(err).to.be.an("error");
+    expect(elapsed).to.be.below(10000);
+    expect(err.message).to.include("Connection refused");
+    expect(err.code).to.equal("CONNECTION_REFUSED");
   });
 });

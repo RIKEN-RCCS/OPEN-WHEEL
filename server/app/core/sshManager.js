@@ -4,8 +4,10 @@
  * See License in the project root for the license information.
  */
 "use strict";
-const SshClientWrapper = require("ssh-client-wrapper");
+//ssh-client-wrapper 3.x is an ES module, require() returns its namespace object
+const SshClientWrapper = require("ssh-client-wrapper").default;
 const { emitAll } = require("../handlers/commUtils.js");
+const { getLogger } = require("../logSettings.js");
 
 const db = new Map();
 
@@ -117,7 +119,10 @@ function removeSsh(projectRootDir) {
       clearDB = false;
       continue;
     }
-    e.ssh.disconnect();
+    //disconnect() returns a Promise which is rejected if the master connection can not be closed
+    Promise.resolve(e.ssh.disconnect()).catch((err)=>{
+      getLogger(projectRootDir).warn(`disconnect from ${e.hostinfo?.host} failed`, err);
+    });
   }
   if (clearDB) {
     db.get(projectRootDir).clear();
@@ -217,13 +222,15 @@ async function createSsh(projectRootDir, remoteHostName, hostinfo, clientID, isS
     if (e.reason === "CANCELED") {
       throw e;
     }
-    if (e.message === "Control socket creation failed") {
+    if (e.code === "CONTROL_SOCKET_FAILED" || e.message === "Control socket creation failed") {
       e.message += "you can avoid this error by using SSH_CONTROL_PERSIST_DIR environment variable\n";
       e.message += "please refer to https://riken-rccs.github.io/OPEN-WHEEL/attention";
 
       throw e;
     }
-    throw new Error("ssh connection failed due to unknown reason");
+    const err = new Error(`ssh connection failed (${remoteHostName}): ${e.message}`, { cause: e });
+    err.code = e.code;
+    throw err;
   }
   return ssh;
 }
