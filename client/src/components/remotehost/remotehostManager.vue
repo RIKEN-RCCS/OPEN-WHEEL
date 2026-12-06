@@ -289,6 +289,8 @@ export default {
             if (this.showSnackbarFunc) {
               this.showSnackbarFunc(errorMessage);
             }
+          } else if (rt.message && this.showSnackbarFunc) {
+            this.showSnackbarFunc(`connection test failed: ${rt.message}`);
           }
         }
 

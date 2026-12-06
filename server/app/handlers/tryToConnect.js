@@ -10,6 +10,10 @@ const logger = getLogger();
 import { remoteHost, verboseSsh } from "../db/db.js";
 import { askPassword } from "../core/sshManager.js";
 
+const _internal = {
+  SshClientWrapper
+};
+
 /**
  * try to connect remote host via ssh
  * @param {string} clientID - socketIO client's ID string
@@ -22,7 +26,7 @@ async function onTryToConnect(clientID, hostInfo, cb) {
   if (verboseSsh) {
     hostInfo.sshOpt = ["-vvv"];
   }
-  const ssh = new SshClientWrapper(hostInfo);
+  const ssh = new _internal.SshClientWrapper(hostInfo);
   logger.debug(`try to connect ${hostInfo.user}@${hostInfo.host}:${hostInfo.port}`);
 
   try {
@@ -33,9 +37,16 @@ async function onTryToConnect(clientID, hostInfo, cb) {
       return cb("canceled");
     }
     notifyUser("default", "connection test failed:", err);
-    return cb(err);
+    //the message of an Error is not sent through Socket.IO, so send a plain object
+    //(code, host, output, lineNumber of HostKeyError etc. are kept)
+    return cb({ ...err, message: err.message });
   }
-  ssh.disconnect();
+  try {
+    await ssh.disconnect();
+  } catch (err) {
+    //the connection check itself has succeeded
+    logger.warn(`disconnect from ${hostInfo.host} after the connection check failed`, err);
+  }
   return cb("success");
 }
 async function onTryToConnectById(clientID, id, cb) {
@@ -45,5 +56,6 @@ async function onTryToConnectById(clientID, id, cb) {
 
 export {
   onTryToConnectById,
-  onTryToConnect
+  onTryToConnect,
+  _internal
 };
