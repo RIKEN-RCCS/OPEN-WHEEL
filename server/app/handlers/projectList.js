@@ -10,6 +10,7 @@ import { projectList, projectJsonFilename } from "../db/db.js";
 import { readJsonGreedy } from "../core/fileUtils.js";
 import { addProject, renameProject } from "../core/projectOperations.js";
 import { removeTempd } from "../core/tempd.js";
+import { discardPendingSaves } from "./rapid.js";
 
 const getAllProject = async ()=>{
   const pj = await Promise.all(projectList.getAll().map(async (v)=>{
@@ -70,6 +71,7 @@ export const onRemoveProjects = async (socket, ids, cb)=>{
       ids.map((id)=>{
         const target = projectList.get(id);
         const projectRootDir = target.path;
+        discardPendingSaves(projectRootDir);
         return Promise.all([
           removeTempd(projectRootDir, "viewer"),
           removeTempd(projectRootDir, "download"),
