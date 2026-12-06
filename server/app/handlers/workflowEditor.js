@@ -3,6 +3,7 @@
  * Copyright (c) Research Institute for Information Technology(RIIT), Kyushu University. All rights reserved.
  * See License in the project root for the license information.
  */
+import path from "path";
 import SBS from "simple-batch-system";
 import { getLogger, notifyUser } from "../logSettings.js";
 import {
@@ -164,8 +165,27 @@ export async function onToggleOutputFileForceCopy(projectRootDir, ID, srcName, d
 export async function onRenameOutputFile(projectRootDir, ID, index, newName, parentID, cb) {
   return generalHandler(renameOutputFile.bind(null, projectRootDir, ID, index, newName), "renameOutputFile", projectRootDir, parentID, true, cb);
 }
+
+/**
+ * update component's properties
+ * a text-editor save is debounced with the path at the time of the save (see rapid.js#onSaveFile),
+ * so the saves still pending are written before the component directory is renamed
+ * @param {string} projectRootDir - project's root path
+ * @param {string} ID - component ID
+ * @param {object} updated - updated component
+ * @param {string} parentID - ID of the component shown on the client
+ * @param {Function} cb - callback
+ * @returns {Promise<void>} - resolves when the update is done
+ */
 export async function onUpdateComponent(projectRootDir, ID, updated, parentID, cb) {
-  return generalHandler(updateComponent.bind(null, projectRootDir, ID, updated), "updateComponent", projectRootDir, parentID, false, cb);
+  const func = async ()=>{
+    const componentDir = await getComponentDir(projectRootDir, ID, true);
+    if (typeof updated.name === "string" && path.basename(componentDir) !== updated.name) {
+      await flushPendingSaves(projectRootDir);
+    }
+    return updateComponent(projectRootDir, ID, updated);
+  };
+  return generalHandler(func, "updateComponent", projectRootDir, parentID, false, cb);
 }
 export async function onUpdateComponentPos(projectRootDir, ID, pos, parentID, cb) {
   return generalHandler(updateComponentPos.bind(null, projectRootDir, ID, pos), "updateComponentPos", projectRootDir, parentID, false, cb);
