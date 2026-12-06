@@ -240,7 +240,12 @@ export SSH_CONTROL_PERSIST_DIR=/tmp/wheel-ssh-sockets
 ### 5.1 接続テストが失敗する
 
 リモートホスト設定ダイアログの **TEST** ボタンで接続確認が行えます。
-失敗する場合は以下を確認してください。
+失敗すると、画面下部に `connection test failed: <原因>` の形で原因が表示されます
+(例: `Connection refused`、`Permission denied`、`Could not resolve hostname`)。
+ワークフローの実行時に接続できなかった場合も、`ssh connection failed (<ホスト名>): <原因>` の形で原因が表示されます。
+接続を拒否された場合などは、待たずにすぐ失敗として表示されます。
+
+原因の表示とあわせて、以下を確認してください。
 
 1. **ホスト名・ポート番号・ユーザ名** が正しいか確認する
 2. リモートホスト側で **公開鍵が登録されているか** 確認する（`~/.ssh/authorized_keys`）
