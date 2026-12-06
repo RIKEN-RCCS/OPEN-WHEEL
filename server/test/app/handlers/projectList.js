@@ -23,6 +23,13 @@ describe("projectList handler UT", ()=>{
   const projectRootDir = path.resolve(testDirRoot, "testProject.wheel");
 
   beforeEach(async ()=>{
+    //entries left by other tests whose directories are already removed make onRemoveProjects slow,
+    //because sending the project list retries reading each of them
+    for (const entry of projectList.getAll()) {
+      if (!await fs.pathExists(entry.path)) {
+        await projectList.remove(entry.id);
+      }
+    }
     await fs.remove(testDirRoot);
     await createNewProject(projectRootDir, "test project", null, "test", "test@example.com");
     await projectList.unshift({ path: projectRootDir });
