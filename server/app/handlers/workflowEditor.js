@@ -134,35 +134,35 @@ async function generalHandler(func, funcname, projectRootDir, parentID, needSend
   });
 }
 export async function onAddInputFile(projectRootDir, ID, name, parentID, cb) {
-  return generalHandler(addInputFile.bind(null, projectRootDir, ID, name), "addInputFile", projectRootDir, parentID, cb);
+  return generalHandler(addInputFile.bind(null, projectRootDir, ID, name), "addInputFile", projectRootDir, parentID, true, cb);
 }
 
 export async function onAddOutputFile(projectRootDir, ID, name, parentID, cb) {
-  return generalHandler(addOutputFile.bind(null, projectRootDir, ID, name), "addOutputFile", projectRootDir, parentID, cb);
+  return generalHandler(addOutputFile.bind(null, projectRootDir, ID, name), "addOutputFile", projectRootDir, parentID, true, cb);
 }
 
 export async function onRemoveInputFile(projectRootDir, ID, name, parentID, cb) {
-  return generalHandler(removeInputFile.bind(null, projectRootDir, ID, name), "removeInputFile", projectRootDir, parentID, cb);
+  return generalHandler(removeInputFile.bind(null, projectRootDir, ID, name), "removeInputFile", projectRootDir, parentID, true, cb);
 }
 
 export async function onRemoveOutputFile(projectRootDir, ID, name, parentID, cb) {
-  return generalHandler(removeOutputFile.bind(null, projectRootDir, ID, name), "removeOutputFile", projectRootDir, parentID, cb);
+  return generalHandler(removeOutputFile.bind(null, projectRootDir, ID, name), "removeOutputFile", projectRootDir, parentID, true, cb);
 }
 
 export async function onRenameInputFile(projectRootDir, ID, index, newName, parentID, cb) {
-  return generalHandler(renameInputFile.bind(null, projectRootDir, ID, index, newName), "renameInputFile", projectRootDir, parentID, cb);
+  return generalHandler(renameInputFile.bind(null, projectRootDir, ID, index, newName), "renameInputFile", projectRootDir, parentID, true, cb);
 }
 
 export async function onToggleInputFileMandatory(projectRootDir, ID, index, mandatory, parentID, cb) {
-  return generalHandler(toggleInputFileMandatory.bind(null, projectRootDir, ID, index, mandatory), "toggleInputFileMandatory", projectRootDir, parentID, cb);
+  return generalHandler(toggleInputFileMandatory.bind(null, projectRootDir, ID, index, mandatory), "toggleInputFileMandatory", projectRootDir, parentID, true, cb);
 }
 
 export async function onToggleOutputFileForceCopy(projectRootDir, ID, srcName, dstNode, dstName, forceCopy, parentID, cb) {
-  return generalHandler(toggleOutputFileForceCopy.bind(null, projectRootDir, ID, srcName, dstNode, dstName, forceCopy), "toggleOutputFileForceCopy", projectRootDir, parentID, cb);
+  return generalHandler(toggleOutputFileForceCopy.bind(null, projectRootDir, ID, srcName, dstNode, dstName, forceCopy), "toggleOutputFileForceCopy", projectRootDir, parentID, true, cb);
 }
 
 export async function onRenameOutputFile(projectRootDir, ID, index, newName, parentID, cb) {
-  return generalHandler(renameOutputFile.bind(null, projectRootDir, ID, index, newName), "renameOutputFile", projectRootDir, parentID, cb);
+  return generalHandler(renameOutputFile.bind(null, projectRootDir, ID, index, newName), "renameOutputFile", projectRootDir, parentID, true, cb);
 }
 export async function onUpdateComponent(projectRootDir, ID, updated, parentID, cb) {
   return generalHandler(updateComponent.bind(null, projectRootDir, ID, updated), "updateComponent", projectRootDir, parentID, false, cb);
