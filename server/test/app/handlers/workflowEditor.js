@@ -16,8 +16,9 @@ import fs from "fs-extra";
 import {
   enqueueProjectOperation, stopProjectEdits, startProjectEdits, clearProjectEdits, onUpdateComponentPos,
   onAddInputFile, onAddOutputFile, onRemoveInputFile, onRemoveOutputFile, onRenameInputFile,
-  onToggleInputFileMandatory, onToggleOutputFileForceCopy, onRenameOutputFile
+  onToggleInputFileMandatory, onToggleOutputFileForceCopy, onRenameOutputFile, onUpdateComponent
 } from "../../../app/handlers/workflowEditor.js";
+import { onSaveFile } from "../../../app/handlers/rapid.js";
 
 //helper functions
 import { createNewProject } from "../../../app/core/projectOperations.js";
@@ -330,5 +331,41 @@ describe("workflowEditor UT", ()=>{
         expect(results[0]).to.be.instanceOf(Error);
       });
     }
+  });
+  //aicshud/WHEEL#1058: a text-editor save is debounced with the path at the time of the save, so a
+  //save still pending when the component is renamed was written to the old directory and lost
+  describe("#onUpdateComponent with a pending text-editor save", ()=>{
+    const testDirRoot = "WHEEL_TEST_TMP_WORKFLOWEDITOR_RENAME";
+    const projectRootDir = path.resolve(testDirRoot, "testProject.wheel");
+    let task;
+    let rootWF;
+
+    beforeEach(async ()=>{
+      await fs.remove(testDirRoot);
+      await createNewProject(projectRootDir, "test project", null, "test", "test@example.com");
+      rootWF = await fs.readJson(path.resolve(projectRootDir, componentJsonFilename));
+      task = await createNewComponent(projectRootDir, projectRootDir, "task", { x: 0, y: 0 });
+    });
+    after(async ()=>{
+      await fs.remove(testDirRoot);
+    });
+
+    it("should keep the content edited before the rename in the renamed directory", async function () {
+      //without the fix, the save waits for the debounce time (10 sec)
+      this.timeout(15000);
+      const oldDir = path.resolve(projectRootDir, task.name);
+      await fs.outputFile(path.resolve(oldDir, "run.sh"), "");
+      const saveSettled = new Promise((resolve)=>{
+        onSaveFile(projectRootDir, "run.sh", oldDir, "echo edited\n", resolve);
+      });
+      const results = [];
+      await onUpdateComponent(projectRootDir, task.ID, { ...task, name: "producer" }, rootWF.ID, (rt)=>{
+        results.push(rt);
+      });
+      const saveResult = await saveSettled;
+      expect(results).to.deep.equal([true]);
+      expect(saveResult).to.equal(true);
+      expect(await fs.readFile(path.resolve(projectRootDir, "producer", "run.sh"), "utf8")).to.equal("echo edited\n");
+    });
   });
 });
