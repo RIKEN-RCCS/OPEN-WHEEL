@@ -24,6 +24,7 @@ import sinon from "sinon";
 import { createNewProject } from "../../../app/core/projectOperations.js";
 import { createNewComponent } from "../../../app/core/componentOperations.js";
 import { writeComponentJson } from "../../../app/core/componentJsonIO.js";
+import { gitPromise } from "../../../app/core/gitOperator2.js";
 
 //testee
 import updateComponent, { _internal } from "../../../app/core/updateComponent.js";
@@ -71,6 +72,19 @@ describe("updateComponent UT", function () {
       expect(readFromFile).to.deep.equal(updated);
       expect(readFromFile.description).to.equal("hoge");
       expect(readFromFile.script).to.equal("run.sh");
+    });
+    //aicshud/WHEEL#1062: the name in cmp.wheel.json was changed before the directory was moved, so
+    //it stayed changed when the move failed because the name is used in the same level
+    it("should reject a name used by another component in the same level without changing anything", async ()=>{
+      const updated = structuredClone(task1);
+      updated.name = task0.name;
+      await expect(updateComponent.updateComponent(projectRootDir, task1.ID, updated)).to.be.rejected;
+      const readFromFile = await fs.readJson(path.join(projectRootDir, task1.name, componentJsonFilename));
+      expect(readFromFile.name).to.equal(task1.name);
+      const task0FromFile = await fs.readJson(path.join(projectRootDir, task0.name, componentJsonFilename));
+      expect(task0FromFile.ID).to.equal(task0.ID);
+      const tracked = await gitPromise(projectRootDir, ["ls-files", "--", task1.name], projectRootDir);
+      expect(tracked).to.include(componentJsonFilename);
     });
     it("should not revert pos updated by updateComponentPos when updateComponent() is called afterward with a stale pos (issue #910)", async ()=>{
       //Reproduces GitLab issue #910:

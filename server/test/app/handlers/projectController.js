@@ -479,6 +479,31 @@ describe("project Controller handler UT", function () {
     });
   });
 
+  describe("aicshud/WHEEL#1060 - a text-editor save that is still pending when the project is saved", ()=>{
+    const targetFilename = "editedByTextEditor.txt";
+    const initialContent = "initial content written before the edit\n";
+    const editedContent = "content edited via the in-app text editor\n";
+
+    beforeEach(async ()=>{
+      await fs.outputFile(path.join(projectRootDir, targetFilename), initialContent);
+      await gitAdd(projectRootDir, targetFilename);
+      await gitCommit(projectRootDir, "add file to be edited later");
+    });
+
+    it("should include the text-editor's edited content in the commit of onSaveProject called within the debounce time", async ()=>{
+      //same as the #999 case above, but the user clicks "save" instead of "run"
+      const saveFileSettled = new Promise((resolve)=>{
+        onSaveFile(projectRootDir, targetFilename, projectRootDir, editedContent, resolve);
+      });
+      const ack = sinon.stub();
+      await _internal.onSaveProject(projectRootDir, ack);
+      const committedContent = await gitPromise(projectRootDir, ["show", `HEAD:${targetFilename}`], projectRootDir);
+      //wait for the debounced save before the next test removes the project directory
+      await saveFileSettled;
+      expect(committedContent).to.equal(editedContent);
+    });
+  });
+
   describe("[reproduction] issue aicshud/WHEEL#1022 - removeExecuters/removeTransferrers are not released on runDispatcher's fatal-error path", ()=>{
     it("should call removeExecuters/removeTransferrers as well as removeSsh when runProject() throws before ever reaching its own cleanup", async ()=>{
       //simulate rootDispatcher.start() itself rejecting (e.g. a bug in the dispatch loop

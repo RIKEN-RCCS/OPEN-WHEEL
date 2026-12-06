@@ -30,6 +30,7 @@ import { emitAll, emitWithPromise } from "./commUtils.js";
 import { removeTempd, getTempd } from "../core/tempd.js";
 import { validateComponents } from "../core/validateComponents.js";
 import { stopProjectEdits, startProjectEdits, clearProjectEdits } from "./workflowEditor.js";
+import { flushPendingSaves } from "./rapid.js";
 import { writeJsonWrapper } from "../lib/utility.js";
 import { checkJWTAgent, startJWTAgent } from "../core/gfarmOperator.js";
 import allowedOperations from "../../../common/allowedOperations.js";
@@ -626,6 +627,9 @@ async function onSaveProject(projectRootDir, ack) {
   if (projectJson.exportInfo && projectJson.exportInfo.notChanged) {
     projectJson.exportInfo.notChanged = false;
   }
+  //the in-app text editor's saveFile is debounced (see rapid.js#onSaveFile); write the saves
+  //still pending so that the commit below includes them
+  await flushPendingSaves(projectRootDir);
 
   projectJson.state = "not-started";
   const filename = path.resolve(projectRootDir, projectJsonFilename);

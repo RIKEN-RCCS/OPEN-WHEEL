@@ -105,3 +105,25 @@ export async function flushPendingSaves(projectRootDir) {
     return flushPendingSave(fileKey, pendingSave);
   }));
 }
+
+/**
+ * Drop the debounced text-editor saves still pending for the given project without writing them.
+ * Intended to be called before the project directory is removed, so the saves do not fail
+ * later on the removed directory. Their callbacks are called with an error.
+ * @param {string} projectRootDir - project's root path
+ */
+export function discardPendingSaves(projectRootDir) {
+  const prefix = `${projectRootDir}:`;
+  for (const [fileKey, pendingSave] of [...saveFileTimers.entries()]) {
+    if (!fileKey.startsWith(prefix)) {
+      continue;
+    }
+    clearTimeout(pendingSave.timer);
+    saveFileTimers.delete(fileKey);
+    const err = new Error("the project was removed before the file was saved");
+    err.code = "PROJECT_REMOVED";
+    pendingSave.callbacks.forEach((callback)=>{
+      return callback(err);
+    });
+  }
+}
