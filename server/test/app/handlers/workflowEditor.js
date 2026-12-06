@@ -13,7 +13,11 @@ import path from "path";
 import fs from "fs-extra";
 
 //testee
-import { enqueueProjectOperation, stopProjectEdits, startProjectEdits, clearProjectEdits, onUpdateComponentPos } from "../../../app/handlers/workflowEditor.js";
+import {
+  enqueueProjectOperation, stopProjectEdits, startProjectEdits, clearProjectEdits, onUpdateComponentPos,
+  onAddInputFile, onAddOutputFile, onRemoveInputFile, onRemoveOutputFile, onRenameInputFile,
+  onToggleInputFileMandatory, onToggleOutputFileForceCopy, onRenameOutputFile
+} from "../../../app/handlers/workflowEditor.js";
 
 //helper functions
 import { createNewProject } from "../../../app/core/projectOperations.js";
@@ -256,5 +260,75 @@ describe("workflowEditor UT", ()=>{
       const updatedTask = await fs.readJson(path.resolve(projectRootDir, task.name, componentJsonFilename));
       expect(updatedTask.pos).to.deep.equal({ x: 50, y: 50 });
     });
+  });
+  //aicshud/WHEEL#1057: the 8 handlers of input and output files did not pass needSendProjectJson to
+  //generalHandler, so the callback was taken as needSendProjectJson and never called
+  describe("handlers of input and output files", ()=>{
+    const testDirRoot = "WHEEL_TEST_TMP_WORKFLOWEDITOR_INOUT";
+    const projectRootDir = path.resolve(testDirRoot, "testProject.wheel");
+    let task;
+    let rootWF;
+
+    beforeEach(async ()=>{
+      await fs.remove(testDirRoot);
+      await createNewProject(projectRootDir, "test project", null, "test", "test@example.com");
+      rootWF = await fs.readJson(path.resolve(projectRootDir, componentJsonFilename));
+      task = await createNewComponent(projectRootDir, projectRootDir, "task", { x: 0, y: 0 });
+    });
+    after(async ()=>{
+      await fs.remove(testDirRoot);
+    });
+
+    it("should call the callback with true after onAddInputFile succeeded", async ()=>{
+      const results = [];
+      await onAddInputFile(projectRootDir, task.ID, "input.txt", rootWF.ID, (rt)=>{
+        results.push(rt);
+      });
+      const updatedTask = await fs.readJson(path.resolve(projectRootDir, task.name, componentJsonFilename));
+      expect(updatedTask.inputFiles.map((e)=>{
+        return e.name;
+      })).to.deep.equal(["input.txt"]);
+      expect(results).to.deep.equal([true]);
+    });
+    const handlers = {
+      onAddInputFile: (cb)=>{
+        return onAddInputFile(projectRootDir, "no-such-ID", "a.txt", rootWF.ID, cb);
+      },
+      onAddOutputFile: (cb)=>{
+        return onAddOutputFile(projectRootDir, "no-such-ID", "a.txt", rootWF.ID, cb);
+      },
+      onRemoveInputFile: (cb)=>{
+        return onRemoveInputFile(projectRootDir, "no-such-ID", "a.txt", rootWF.ID, cb);
+      },
+      onRemoveOutputFile: (cb)=>{
+        return onRemoveOutputFile(projectRootDir, "no-such-ID", "a.txt", rootWF.ID, cb);
+      },
+      onRenameInputFile: (cb)=>{
+        return onRenameInputFile(projectRootDir, "no-such-ID", 0, "b.txt", rootWF.ID, cb);
+      },
+      onToggleInputFileMandatory: (cb)=>{
+        return onToggleInputFileMandatory(projectRootDir, "no-such-ID", 0, true, rootWF.ID, cb);
+      },
+      onToggleOutputFileForceCopy: (cb)=>{
+        return onToggleOutputFileForceCopy(projectRootDir, "no-such-ID", "a.txt", "no-such-ID2", "b.txt", true, rootWF.ID, cb);
+      },
+      onRenameOutputFile: (cb)=>{
+        return onRenameOutputFile(projectRootDir, "no-such-ID", 0, "b.txt", rootWF.ID, cb);
+      }
+    };
+    for (const [name, call] of Object.entries(handlers)) {
+      it(`should call the callback with the error when ${name} failed`, async ()=>{
+        const results = [];
+        let rejected = null;
+        await call((rt)=>{
+          results.push(rt);
+        }).catch((e)=>{
+          rejected = e;
+        });
+        expect(rejected).to.be.null;
+        expect(results).to.have.lengthOf(1);
+        expect(results[0]).to.be.instanceOf(Error);
+      });
+    }
   });
 });
