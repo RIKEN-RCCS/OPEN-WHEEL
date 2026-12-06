@@ -325,7 +325,9 @@ describe("#getSshPW", ()=>{
     hasEntryMock.returns(true);
 
     //パスワードが関数の場合も想定してテスト
-    const pwFunc = ()=>"secretFromFunction";
+    const pwFunc = ()=>{
+      return "secretFromFunction";
+    };
     dbMock.set("/path/to/project", new Map([
       ["hostID", { pw: pwFunc }]
     ]));
@@ -680,7 +682,9 @@ describe("#createSsh", ()=>{
     //ここでは askPasswordMock が呼ばれていない可能性もあります。
     //(シナリオによっては、askPasswordMock を実際に呼ばせるには canConnect 内部実装が必要)
     //ここでは、"あとで必要になったとき呼ばれる" 想定なので、call回数は 0 のままでも問題なし
-    expect(askPasswordMock.callCount).to.satisfy((count)=>count === 0 || count === 1);
+    expect(askPasswordMock.callCount).to.satisfy((count)=>{
+      return count === 0 || count === 1;
+    });
 
     expect(result).to.be.ok;
   });

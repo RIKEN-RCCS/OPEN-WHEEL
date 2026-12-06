@@ -516,7 +516,9 @@ describe("#isSubComponent", ()=>{
       .resolves({ subComponent: true });
     await expect(isSubComponent("/componentDir"))
       .to.be.rejectedWith(Error)
-      .and.eventually.satisfy((err)=>err.code === "EACCES");
+      .and.eventually.satisfy((err)=>{
+        return err.code === "EACCES";
+      });
   });
 
   it("should return false if the ENOENT error is occurred when trying to read json of subcompoment", async ()=>{
@@ -541,6 +543,8 @@ describe("#isSubComponent", ()=>{
     readJsonGreedyStub.withArgs("/componentDir/cmp.wheel.json").throws(error);
     await expect(isSubComponent("/componentDir"))
       .to.be.rejectedWith(Error)
-      .and.eventually.satisfy((err)=>err.code === "EACCES");
+      .and.eventually.satisfy((err)=>{
+        return err.code === "EACCES";
+      });
   });
 });

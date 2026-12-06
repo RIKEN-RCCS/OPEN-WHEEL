@@ -1267,9 +1267,13 @@ describe("#checkRunningJobs", ()=>{
     };
 
     rewireProjectFilesOperator.__set__({
-      promisify: ()=>globStub,
+      promisify: ()=>{
+        return globStub;
+      },
       fs: fsStub,
-      getLogger: ()=>getLoggerStub
+      getLogger: ()=>{
+        return getLoggerStub;
+      }
     });
   });
 
@@ -1453,7 +1457,9 @@ describe("#rewriteAllIncludeExcludeProperty", ()=>{
     rewireProjectFilesOperator.__set__("rewriteIncludeExclude", rewriteIncludeExcludeMock);
 
     globMock = sinon.stub();
-    promisifyMock = sinon.stub().callsFake((fn)=>fn === glob ? globMock : promisify(fn));
+    promisifyMock = sinon.stub().callsFake((fn)=>{
+      return fn === glob ? globMock : promisify(fn);
+    });
     rewireProjectFilesOperator.__set__("promisify", promisifyMock);
   });
 
@@ -1560,8 +1566,12 @@ describe("#readProject", ()=>{
       fs: { pathExists: fsPathExistsMock, outputFile: fsOutputFileMock },
       path: {
         ...path,
-        resolve: sinon.stub().callsFake((...args)=>args.join("/")),
-        join: sinon.stub().callsFake((...args)=>args.join("/"))
+        resolve: sinon.stub().callsFake((...args)=>{
+          return args.join("/");
+        }),
+        join: sinon.stub().callsFake((...args)=>{
+          return args.join("/");
+        })
       }
     });
   });
@@ -1668,7 +1678,9 @@ describe("#setComponentStateR", ()=>{
     writeComponentJsonMock = sinon.stub();
 
     rewireProjectFilesOperator.__set__({
-      promisify: ()=>globMock,
+      promisify: ()=>{
+        return globMock;
+      },
       readJsonGreedy: readJsonGreedyMock,
       writeComponentJson: writeComponentJsonMock
     });
@@ -3320,7 +3332,9 @@ describe("#getChildren", ()=>{
     rewireProjectFilesOperator.__set__({
       getComponentDir: getComponentDirMock,
       readJsonGreedy: readJsonGreedyMock,
-      promisify: ()=>globMock
+      promisify: ()=>{
+        return globMock;
+      }
     });
   });
 
@@ -4338,7 +4352,9 @@ describe("#updateStepNumber", ()=>{
     const mockTaskB = { ID: "compTaskB", type: "stepjobTask", parent: "compStepjob" };
     const mockOther = { ID: "compOther", type: "storage" };
 
-    getComponentDirMock.callsFake(async (_, id)=>`/mock/dir/${id}`);
+    getComponentDirMock.callsFake(async (_, id)=>{
+      return `/mock/dir/${id}`;
+    });
     readComponentJsonMock.callsFake(async (dirPath)=>{
       switch (dirPath) {
         case "/mock/dir/compStepjob": return mockStepjob;
@@ -4427,7 +4443,9 @@ describe("#updateStepNumber", ()=>{
     const taskB1 = { ID: "taskB1", type: "stepjobTask", parent: "stepjobB" };
     const taskB2 = { ID: "taskB2", type: "stepjobTask", parent: "stepjobB" };
 
-    getComponentDirMock.callsFake(async (_, id)=>`/mock/dir/${id}`);
+    getComponentDirMock.callsFake(async (_, id)=>{
+      return `/mock/dir/${id}`;
+    });
     readComponentJsonMock.callsFake(async (dirPath)=>{
       switch (dirPath) {
         case "/mock/dir/stepjobA": return stepjobA;
@@ -4482,7 +4500,9 @@ describe("#updateStepNumber", ()=>{
   it("should skip tasks if their parent is not a stepjob", async ()=>{
     //stepjobTask だが parent が workflow とか storage とかになっている場合を想定
     getAllComponentIDsMock.resolves(["normalStepjob", "weirdTask1", "weirdTask2"]);
-    readComponentJsonMock.callsFake(async ()=>({})); //デフォルトは空
+    readComponentJsonMock.callsFake(async ()=>{
+      return {};
+    }); //デフォルトは空
     //normalStepjob は stepjob
     readComponentJsonMock.onCall(0).resolves({ ID: "normalStepjob", type: "stepjob" });
     //weirdTask1/2 は stepjobTask だが parent="workflow" のようなケース
@@ -4568,7 +4588,9 @@ describe("#arrangeComponent", ()=>{
     const result = await arrangeComponent(stepjobGroupArray);
 
     //comp1 -> comp2 -> comp3
-    expect(result.map((c)=>c.ID)).to.deep.equal(["comp1", "comp2", "comp3"]);
+    expect(result.map((c)=>{
+      return c.ID;
+    })).to.deep.equal(["comp1", "comp2", "comp3"]);
   });
 
   it("should continue loop but skip pushing next if next component is not found (nextComponent.length === 0)", async ()=>{
@@ -4613,7 +4635,9 @@ describe("#arrangeComponent", ()=>{
 
     const result = await arrangeComponent(stepjobGroupArray);
     //comp3が最後に回される
-    expect(result.map((c)=>c.ID)).to.deep.equal(["comp1", "comp2", "comp3"]);
+    expect(result.map((c)=>{
+      return c.ID;
+    })).to.deep.equal(["comp1", "comp2", "comp3"]);
   });
 
   it("should correctly handle multiple groups and flatten all results into a single array", async ()=>{
@@ -4634,7 +4658,9 @@ describe("#arrangeComponent", ()=>{
     //group2 は [g2c2, g2c3, g2c1] の順（g2c1はisolatedで最後に来る）
     //flatにすると [g1c1, g1c2, g2c2, g2c3, g2c1]
     expect(result).to.have.lengthOf(5);
-    expect(result.map((c)=>c.ID)).to.deep.equal(["g1c1", "g1c2", "g2c2", "g2c3", "g2c1"]);
+    expect(result.map((c)=>{
+      return c.ID;
+    })).to.deep.equal(["g1c1", "g1c2", "g2c2", "g2c3", "g2c1"]);
   });
 
   it("should handle a group that has a single element (both previous and next are empty)", async ()=>{
@@ -5097,7 +5123,9 @@ describe("#setUploadOndemandOutputFile", ()=>{
     //例: removeFileLink(projectRootDir, "comp-id", "someOutput2", "dstComp2", "dstFilename2")
     //removeFileLink(projectRootDir, "comp-id", "someOutput2", "dstComp3", "dstFilename3")
     //removeFileLink(projectRootDir, "comp-id", "someOutput3", "dstComp4", "dstFilename4")
-    const calls = removeFileLinkMock.getCalls().map((c)=>c.args);
+    const calls = removeFileLinkMock.getCalls().map((c)=>{
+      return c.args;
+    });
     expect(calls).to.deep.include(
       [projectRootDir, "comp-id", "someOutput2", "dstComp2", "dstFilename2"]
     );
@@ -6477,7 +6505,9 @@ describe("#isComponentDir", ()=>{
   });
 
   it("should return false if target is not a directory", async ()=>{
-    const fakeStats = { isDirectory: ()=>false };
+    const fakeStats = { isDirectory: ()=>{
+      return false;
+    } };
     fsMock.lstatMock.resolves(fakeStats);
 
     const result = await isComponentDir("/some/file");
@@ -6487,7 +6517,9 @@ describe("#isComponentDir", ()=>{
   });
 
   it("should return false if target is a directory but cmp.wheel.json does not exist", async ()=>{
-    const fakeStats = { isDirectory: ()=>true };
+    const fakeStats = { isDirectory: ()=>{
+      return true;
+    } };
     fsMock.lstatMock.resolves(fakeStats);
     fsMock.pathExistsMock.resolves(false);
 
@@ -6498,7 +6530,9 @@ describe("#isComponentDir", ()=>{
   });
 
   it("should return true if target is a directory and cmp.wheel.json exists", async ()=>{
-    const fakeStats = { isDirectory: ()=>true };
+    const fakeStats = { isDirectory: ()=>{
+      return true;
+    } };
     fsMock.lstatMock.resolves(fakeStats);
     fsMock.pathExistsMock.resolves(true);
 
@@ -6570,7 +6604,9 @@ describe("#getComponentTree", ()=>{
 
     //3) path.join("...", "cmp.wheel.json")の戻り値
     //今回はあえて ".//cmp.wheel.json" 等を返す
-    pathJoinMock.callsFake((dir, file)=>`${dir}/${file}`);
+    pathJoinMock.callsFake((dir, file)=>{
+      return `${dir}/${file}`;
+    });
 
     //4) path.dirname(...) が呼ばれたら、すべて "." を返すようにする
     //=> これにより "startStriped" = "." と一致し rootIndexが -1 にならない
@@ -6614,7 +6650,9 @@ describe("#getComponentTree", ()=>{
     pathRelativeMock.returns("./");
 
     //path.join => 同様に "dirname/cmp.wheel.json" みたいに返す
-    pathJoinMock.callsFake((dir, file)=>`${dir}/${file}`);
+    pathJoinMock.callsFake((dir, file)=>{
+      return `${dir}/${file}`;
+    });
 
     //path.dirnameは常に "." を返せば "startStriped" = "." に合致
     pathDirnameMock.returns(".");
@@ -6644,7 +6682,9 @@ describe("#getComponentTree", ()=>{
 
     pathIsAbsoluteMock.returns(true);
     pathRelativeMock.returns("./");
-    pathJoinMock.callsFake((dir, file)=>`${dir}/${file}`);
+    pathJoinMock.callsFake((dir, file)=>{
+      return `${dir}/${file}`;
+    });
 
     //dirnameはいつものように "." を返して rootIndex=0 にする
     pathDirnameMock.returns(".");
@@ -6676,7 +6716,9 @@ describe("#getComponentTree", ()=>{
 
     pathIsAbsoluteMock.returns(true);
     pathRelativeMock.returns("./");
-    pathJoinMock.callsFake((dir, file)=>`${dir}/${file}`);
+    pathJoinMock.callsFake((dir, file)=>{
+      return `${dir}/${file}`;
+    });
     pathDirnameMock.returns(".");
 
     readJsonGreedyMock.onCall(0).resolves(mockProjectJson);

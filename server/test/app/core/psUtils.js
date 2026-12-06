@@ -40,7 +40,9 @@ describe("UT for psUtils class", function () {
     });
     it("should throw an error for unsupported PS version", ()=>{
       const paramSettings = { version: 1 };
-      expect(()=>makeCmd(paramSettings)).to.throw("PS version 1 is no longer supported");
+      expect(()=>{
+        return makeCmd(paramSettings);
+      }).to.throw("PS version 1 is no longer supported");
     });
     it("should use 'target_param' if 'params' is not provided", ()=>{
       const paramSettings = {
@@ -62,7 +64,9 @@ describe("UT for psUtils class", function () {
       globStub = sinon.stub().resolves(["source.txt"]); //非同期処理対応
       fsCopyStub = sinon.stub(fs, "copy").resolves(); //fs.copy のモック
       nunjucksStub = sinon.stub(nunjucks, "renderString");
-      psUtils.__set__("promisify", ()=>globStub);
+      psUtils.__set__("promisify", ()=>{
+        return globStub;
+      });
     });
 
     afterEach(()=>{
@@ -120,7 +124,9 @@ describe("UT for psUtils class", function () {
       fsCopyStub = sinon.stub().resolves();
       rsyncStub = sinon.stub().resolves();
       mockLogger = { trace: sinon.stub() };
-      psUtils.__set__("promisify", ()=>globStub);
+      psUtils.__set__("promisify", ()=>{
+        return globStub;
+      });
       psUtils.__set__("nunjucks", { renderString: nunjucksStub });
       psUtils.__set__("fs", { copy: fsCopyStub });
       psUtils.__set__("overwriteByRsync", rsyncStub);
@@ -244,7 +250,9 @@ describe("UT for psUtils class", function () {
 
     beforeEach(()=>{
       globStub = sinon.stub();
-      psUtils.__set__("promisify", ()=>globStub);
+      psUtils.__set__("promisify", ()=>{
+        return globStub;
+      });
     });
 
     afterEach(()=>{

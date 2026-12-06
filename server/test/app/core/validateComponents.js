@@ -297,7 +297,9 @@ describe("validation component UT", function () {
 
       //isInitialComponentをモック化して非初期コンポーネントとして扱う
       const originalIsInitialComponent = validateComponents.__get__("isInitialComponent");
-      validateComponents.__set__("isInitialComponent", async ()=>false);
+      validateComponents.__set__("isInitialComponent", async ()=>{
+        return false;
+      });
 
       //useDependencyを設定
       testStepjobTask.useDependency = "afterok";
@@ -1188,7 +1190,9 @@ describe("validateComponents function", function () {
       if (component.else) {
         nextComponentIDs.push(...component.else);
       }
-      return components.filter((c)=>nextComponentIDs.includes(c.ID));
+      return components.filter((c)=>{
+        return nextComponentIDs.includes(c.ID);
+      });
     });
 
     //validateComponentを実行
@@ -1259,7 +1263,9 @@ describe("validateComponents function", function () {
           });
         });
       }
-      return components.filter((c)=>nextComponentIDs.includes(c.ID));
+      return components.filter((c)=>{
+        return nextComponentIDs.includes(c.ID);
+      });
     });
 
     //validateComponentを実行
@@ -1310,8 +1316,12 @@ describe("validateComponents function", function () {
 
     //レポートにエラーが含まれていることを確認（child4のみエラー、child3は無効化されているためスキップ）
     expect(report).to.be.an("array");
-    expect(report.some((item)=>item.ID === "child4")).to.be.true;
-    expect(report.some((item)=>item.ID === "child3")).to.be.false;
+    expect(report.some((item)=>{
+      return item.ID === "child4";
+    })).to.be.true;
+    expect(report.some((item)=>{
+      return item.ID === "child3";
+    })).to.be.false;
   });
   it("should validate component correctly", async function () {
     //実際のコンポーネントを作成
@@ -1666,7 +1676,9 @@ describe("recursiveValidateComponents", function () {
     await recursiveValidateComponents(projectRootDir, "parent", report);
     //レポートにエラーが含まれていることを確認
     expect(report).to.be.an("array").that.is.not.empty;
-    expect(report.some((item)=>item.ID === "parent" && item.error.includes("no initial component in children"))).to.be.true;
+    expect(report.some((item)=>{
+      return item.ID === "parent" && item.error.includes("no initial component in children");
+    })).to.be.true;
   });
   it("should validate components recursively", async function () {
     //モックを設定して有効なコンポーネントを返すようにする
@@ -1729,7 +1741,9 @@ describe("recursiveValidateComponents", function () {
     await recursiveValidateComponents(projectRootDir, "root", report);
     //レポートにエラーが含まれていることを確認
     expect(report).to.be.an("array").that.is.not.empty;
-    expect(report.some((item)=>item.error.includes("cycle graph detected"))).to.be.true;
+    expect(report.some((item)=>{
+      return item.error.includes("cycle graph detected");
+    })).to.be.true;
   });
 });
 
@@ -1990,9 +2004,13 @@ describe("isCycleGraph", function () {
     const originalGetNextComponents = validateComponents.__get__("getNextComponents");
     validateComponents.__set__("getNextComponents", (components, component)=>{
       if (component.ID === "comp1") {
-        return [components.find((c)=>c.ID === "comp2")];
+        return [components.find((c)=>{
+          return c.ID === "comp2";
+        })];
       } else if (component.ID === "comp2") {
-        return [components.find((c)=>c.ID === "comp1")];
+        return [components.find((c)=>{
+          return c.ID === "comp1";
+        })];
       }
       return [];
     });
@@ -2094,7 +2112,9 @@ describe("getNextComponents", function () {
     //結果にcomp2, comp3, comp4が含まれていることを確認（comp2は重複しないこと）
     expect(result).to.be.an("array").with.lengthOf(3);
     //IDでソートして確認
-    const sortedResult = result.sort((a, b)=>a.ID.localeCompare(b.ID));
+    const sortedResult = result.sort((a, b)=>{
+      return a.ID.localeCompare(b.ID);
+    });
     expect(sortedResult[0]).to.deep.include({ ID: "comp2" });
     expect(sortedResult[1]).to.deep.include({ ID: "comp3" });
     expect(sortedResult[2]).to.deep.include({ ID: "comp4" });
@@ -2168,7 +2188,9 @@ describe("getNextComponents", function () {
     ];
 
     //getNextComponentsを実行（undefinedを渡す）
-    expect(()=>getNextComponents(components, undefined)).to.throw();
+    expect(()=>{
+      return getNextComponents(components, undefined);
+    }).to.throw();
   });
 });
 
@@ -2195,7 +2217,9 @@ describe("getComponentIDsInCycle", function () {
     });
 
     //実際の結果のIDを抽出
-    const resultIds = result.map((comp)=>comp.ID);
+    const resultIds = result.map((comp)=>{
+      return comp.ID;
+    });
 
     //結果に含まれるIDを確認（実際の実装に合わせて期待値を調整）
     if (resultIds.includes("comp1")) {
@@ -2223,7 +2247,9 @@ describe("getComponentIDsInCycle", function () {
     });
 
     //実際の結果のIDを抽出
-    const resultIds = result.map((comp)=>comp.ID);
+    const resultIds = result.map((comp)=>{
+      return comp.ID;
+    });
 
     //結果に含まれるIDを確認（実際の実装に合わせて期待値を調整）
     if (resultIds.length > 0) {
@@ -2256,7 +2282,9 @@ describe("getComponentIDsInCycle", function () {
     });
 
     //実際の結果のIDを抽出
-    const resultIds = result.map((comp)=>comp.ID);
+    const resultIds = result.map((comp)=>{
+      return comp.ID;
+    });
 
     //結果に含まれるIDを確認（実際の実装に合わせて期待値を調整）
     if (resultIds.includes("comp2")) {

@@ -124,7 +124,9 @@ describe("#stageOut", ()=>{
     rewireTransferrer.__set__({
       setTaskState: setTaskStateMock,
       getSshHostinfo: getSshHostinfoMock,
-      getLogger: ()=>loggerStub, //getLoggerMockを使わなくても良いが、必要なら差し替え
+      getLogger: ()=>{
+        return loggerStub;
+      }, //getLoggerMockを使わなくても良いが、必要なら差し替え
       needDownload: needDownloadMock,
       makeDownloadRecipe: makeDownloadRecipeMock,
       register: registerMock,

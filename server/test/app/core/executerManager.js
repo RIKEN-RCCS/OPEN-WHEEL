@@ -72,7 +72,9 @@ describe("UT for executerManager class", function () {
     it("should not throw an error if no matching executers exist", function () {
       executers.clear();
 
-      expect(()=>removeExecuters(mockProjectRootDir)).to.not.throw();
+      expect(()=>{
+        return removeExecuters(mockProjectRootDir);
+      }).to.not.throw();
       expect(executers.size).to.equal(0);
     });
   });
@@ -134,7 +136,9 @@ describe("UT for executerManager class", function () {
       const task = { env: { KEY1: "value1", KEY2: "value2" } };
       const result = makeEnv(task);
       //`result` 内の変数順序が一定でない可能性があるため、複数のパターンを考慮
-      expect(result).to.satisfy((str)=>str === "env KEY1=value1 KEY2=value2" || str === "env KEY2=value2 KEY1=value1"
+      expect(result).to.satisfy((str)=>{
+        return str === "env KEY1=value1 KEY2=value2" || str === "env KEY2=value2 KEY1=value1";
+      }
       );
     });
     it("should handle environment variables with special characters", function () {
@@ -268,22 +272,30 @@ describe("UT for executerManager class", function () {
     };
     beforeEach(()=>{
       //`evalCondition` モックを設定
-      evalConditionMock = async ()=>true;
+      evalConditionMock = async ()=>{
+        return true;
+      };
       executerManager.__set__("evalCondition", evalConditionMock);
       //`getLogger` モックを設定
       loggerMock = {
         info: ()=>{}
       };
-      executerManager.__set__("getLogger", ()=>loggerMock);
+      executerManager.__set__("getLogger", ()=>{
+        return loggerMock;
+      });
     });
     it("should return true if evalCondition returns true", async function () {
-      evalConditionMock = async ()=>true; //evalCondition が true を返す
+      evalConditionMock = async ()=>{
+        return true;
+      }; //evalCondition が true を返す
       executerManager.__set__("evalCondition", evalConditionMock);
       const result = await decideFinishState(mockTask);
       expect(result).to.be.true;
     });
     it("should return false if evalCondition returns false", async function () {
-      evalConditionMock = async ()=>false; //evalCondition が false を返す
+      evalConditionMock = async ()=>{
+        return false;
+      }; //evalCondition が false を返す
       executerManager.__set__("evalCondition", evalConditionMock);
       const result = await decideFinishState(mockTask);
       expect(result).to.be.false;
@@ -300,7 +312,9 @@ describe("UT for executerManager class", function () {
         logCalled = true;
         expect(message).to.include(`manualFinishCondition of ${mockTask.name}(${mockTask.ID}) is set but exception occurred while evaluting it.`);
       };
-      executerManager.__set__("getLogger", ()=>loggerMock);
+      executerManager.__set__("getLogger", ()=>{
+        return loggerMock;
+      });
       const result = await decideFinishState(mockTask);
       expect(result).to.be.false;
       expect(logCalled).to.be.true;
@@ -315,7 +329,9 @@ describe("UT for executerManager class", function () {
       loggerMock.info = ()=>{
         logCalled = true;
       };
-      executerManager.__set__("getLogger", ()=>loggerMock);
+      executerManager.__set__("getLogger", ()=>{
+        return loggerMock;
+      });
       const result = await decideFinishState(incompleteTask);
       expect(result).to.be.false;
       expect(logCalled).to.be.true;
@@ -332,7 +348,9 @@ describe("UT for executerManager class", function () {
       await fs.ensureDir(testDir);
       //other tests leave incomplete logger mock in the module, so replace it with complete one
       const noop = ()=>{};
-      executerManager.__set__("getLogger", ()=>({ trace: noop, debug: noop, info: noop, warn: noop, error: noop }));
+      executerManager.__set__("getLogger", ()=>{
+        return { trace: noop, debug: noop, info: noop, warn: noop, error: noop };
+      });
       const ee = new EventEmitter();
       stateHistory = [];
       //the project is stopped by whoever listens to taskStateChanged and sees "failed",
@@ -413,12 +431,16 @@ describe("UT for executerManager class", function () {
     };
     beforeEach(()=>{
       //`evalCondition` と `getLogger` のモックを初期化
-      evalConditionMock = async ()=>false;
+      evalConditionMock = async ()=>{
+        return false;
+      };
       executerManager.__set__("evalCondition", evalConditionMock);
       loggerMock = {
         info: ()=>{}
       };
-      executerManager.__set__("getLogger", ()=>loggerMock);
+      executerManager.__set__("getLogger", ()=>{
+        return loggerMock;
+      });
     });
     it("should return false if neither retry nor retryCondition is defined", async function () {
       const result = await needsRetry(mockTask);
@@ -445,14 +467,18 @@ describe("UT for executerManager class", function () {
       expect(result).to.be.false;
     });
     it("should return true if retryCondition is defined and evalCondition returns true", async function () {
-      evalConditionMock = async ()=>true;
+      evalConditionMock = async ()=>{
+        return true;
+      };
       executerManager.__set__("evalCondition", evalConditionMock);
       const taskWithCondition = { ...mockTask, retryCondition: "mock condition" };
       const result = await needsRetry(taskWithCondition);
       expect(result).to.be.true;
     });
     it("should return false if retryCondition is defined and evalCondition returns false", async function () {
-      evalConditionMock = async ()=>false;
+      evalConditionMock = async ()=>{
+        return false;
+      };
       executerManager.__set__("evalCondition", evalConditionMock);
       const taskWithCondition = { ...mockTask, retryCondition: "mock condition" };
       const result = await needsRetry(taskWithCondition);
@@ -468,7 +494,9 @@ describe("UT for executerManager class", function () {
         logCalled = true;
         expect(message).to.include(`retryCondition of ${mockTask.name}(${mockTask.ID}) is set but exception occurred while evaluting it. so give up retring`);
       };
-      executerManager.__set__("getLogger", ()=>loggerMock);
+      executerManager.__set__("getLogger", ()=>{
+        return loggerMock;
+      });
       const taskWithCondition = { ...mockTask, retryCondition: "mock condition" };
       const result = await needsRetry(taskWithCondition);
       expect(result).to.be.false;
@@ -476,13 +504,17 @@ describe("UT for executerManager class", function () {
     });
     it("should log a message if evalCondition returns true and task is retried", async function () {
       let logCalled = false;
-      evalConditionMock = async ()=>true;
+      evalConditionMock = async ()=>{
+        return true;
+      };
       executerManager.__set__("evalCondition", evalConditionMock);
       loggerMock.info = (message)=>{
         logCalled = true;
         expect(message).to.include(`${mockTask.name}(${mockTask.ID}) failed but retring`);
       };
-      executerManager.__set__("getLogger", ()=>loggerMock);
+      executerManager.__set__("getLogger", ()=>{
+        return loggerMock;
+      });
       const taskWithCondition = { ...mockTask, retryCondition: "mock condition" };
       const result = await needsRetry(taskWithCondition);
       expect(result).to.be.true;
@@ -498,14 +530,18 @@ describe("UT for executerManager class", function () {
       spawnMock.stderr = new EventEmitter();
 
       executerManager.__set__("childProcess", {
-        spawn: ()=>spawnMock
+        spawn: ()=>{
+          return spawnMock;
+        }
       });
       loggerMock = {
         stdout: ()=>{},
         stderr: ()=>{},
         debug: ()=>{}
       };
-      executerManager.__set__("getLogger", ()=>loggerMock);
+      executerManager.__set__("getLogger", ()=>{
+        return loggerMock;
+      });
     });
     it("should resolve with the exit code when the script finishes successfully", async function () {
       const task = { projectRootDir: "/mock/project", name: "mockTask" };
@@ -520,7 +556,9 @@ describe("UT for executerManager class", function () {
         expect(data).to.equal("mock stdout data\n");
         done();
       };
-      executerManager.__set__("getLogger", ()=>loggerMock);
+      executerManager.__set__("getLogger", ()=>{
+        return loggerMock;
+      });
       promisifiedSpawn({ projectRootDir: "/mock/project" }, "mockScript.sh", {});
       spawnMock.stdout.emit("data", "mock stdout data\n");
     });
@@ -529,7 +567,9 @@ describe("UT for executerManager class", function () {
         expect(data).to.equal("mock stderr data\n");
         done();
       };
-      executerManager.__set__("getLogger", ()=>loggerMock);
+      executerManager.__set__("getLogger", ()=>{
+        return loggerMock;
+      });
       promisifiedSpawn({ projectRootDir: "/mock/project" }, "mockScript.sh", {});
       spawnMock.stderr.emit("data", "mock stderr data\n");
     });
@@ -628,7 +668,9 @@ describe("UT for executerManager class", function () {
         debug: sinon.stub(),
         error: sinon.stub()
       };
-      executerManager.__set__("getLogger", ()=>mockLogger);
+      executerManager.__set__("getLogger", ()=>{
+        return mockLogger;
+      });
       jobSchedulerMock = {
         validScheduler: {
           submit: "mockSubmitCommand",
@@ -678,7 +720,9 @@ describe("UT for executerManager class", function () {
     it("should throw an error if an invalid job scheduler is specified", function () {
       const task = { projectRootDir: "/test/project", remotehostID: "remoteHost", useJobScheduler: true };
       const hostinfo = { host: "remoteHost", jobScheduler: "invalidScheduler" };
-      expect(()=>createExecuter(task, hostinfo)).to.throw("illegal job Scheduler specifies");
+      expect(()=>{
+        return createExecuter(task, hostinfo);
+      }).to.throw("illegal job Scheduler specifies");
       expect(mockLogger.error).to.have.been.calledOnce;
     });
   });
@@ -742,7 +786,9 @@ describe("UT for executerManager class", function () {
     });
     it("should throw an error if an invalid job scheduler is specified", async function () {
       mockExecuters.set(`${mockTask.projectRootDir}-${mockTask.remotehostID}-${mockTask.useJobScheduler}`, mockExecuter);
-      executerManager.__set__("getSshHostinfo", ()=>({ jobScheduler: "invalidScheduler" }));
+      executerManager.__set__("getSshHostinfo", ()=>{
+        return { jobScheduler: "invalidScheduler" };
+      });
       await expect(register(mockTask)).to.be.rejectedWith(Error, "illegal job scheduler");
     });
   });
@@ -756,7 +802,9 @@ describe("UT for executerManager class", function () {
       mockLogger = {
         warn: sinon.stub()
       };
-      executerManager.__set__("getLogger", ()=>mockLogger);
+      executerManager.__set__("getLogger", ()=>{
+        return mockLogger;
+      });
       remoteHostMock = {
         getID: sinon.stub().returns("localhost")
       };
