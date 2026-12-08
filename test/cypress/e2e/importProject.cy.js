@@ -35,4 +35,34 @@ describe("import project", { testIsolation: false }, ()=>{
     cy.get("[data-cy=\"home-project_description-btn\"]").contains(PROJECT_DESCRIPTION);
     cy.get("[data-cy=\"home-path-span\"]").contains(PROJECT_PATH);
   });
+
+  /**
+  実行済みのプロジェクトのインポート
+  試験確認内容：状態を戻す確認ダイアログで、文章が省略されずに表示され、対象の一覧の表が文章と同じ位置から表示されることを確認
+   */
+  it("should show the table of the rewind dialog aligned with its message", ()=>{
+    const FINISHED_ARCHIVE = "cypress/fixtures/importFinishedProjectE2Etest.tgz";
+    cy.get("[data-cy=\"home-import-btn\"]").click();
+    cy.get("[data-cy=\"import_dialog-file_browser\"]").contains("div", "./")
+      .click({ force: true });
+    cy.get("[data-cy=\"import_dialog-upload_file-input\"]").find("input")
+      .selectFile(FINISHED_ARCHIVE, { force: true });
+    cy.get("[data-cy=\"import_dialog-ok-btn\"]").click();
+    cy.get("[data-cy=\"versatile_dialog_IMPORTED_PROJECT_WARNING-ok-btn\"]").click();
+
+    const message = "are you sure you want to change project/component state and read-only mode";
+    cy.contains(message).should("be.visible");
+    cy.screenshot("import-rewind_state_dialog", { capture: "viewport" });
+    cy.contains(message).then(($message)=>{
+      const element = $message[0];
+      //the whole message is shown (not cut off)
+      expect(element.scrollWidth).to.be.at.most(element.clientWidth);
+      const textLeft = element.getBoundingClientRect().left + parseFloat(element.ownerDocument.defaultView.getComputedStyle(element).paddingLeft);
+      cy.contains("td", "task0").closest(".v-table")
+        .then(($table)=>{
+          expect($table[0].getBoundingClientRect().left).to.be.closeTo(textLeft, 2);
+        });
+    });
+    cy.get("[data-cy=\"versatile_dialog_change_project/component_status-cancel-btn\"]").click();
+  });
 });
