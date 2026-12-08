@@ -625,5 +625,34 @@ describe("components", ()=>{
       cy.get("[data-cy=\"graph-component-row\"]").contains(WORKFLOW_NAME_0)
         .should("not.exist");
     });
+
+    /**
+  プロジェクトの設定の確認
+  webhook
+  試験確認内容：webhookの設定ダイアログで設定したURLが、保存後に開き直しても表示されることを確認
+     */
+    it("プロジェクトの設定の確認-webhook-設定したURLが保存されることを確認", ()=>{
+      const URL = "http://localhost:9999/wheel-e2e-webhook";
+      const openWebhookDialog = ()=>{
+        cy.get(".mdi-cog").closest("button")
+          .click();
+        cy.contains(".v-list-item", "webhook").click();
+      };
+      openWebhookDialog();
+      cy.get(".v-dialog").contains("label", "URL")
+        .parent()
+        .find("input")
+        .type(URL);
+      cy.screenshot("workflow-webhook_setting_dialog", { capture: "viewport" });
+      cy.get("[data-cy=\"versatile_dialog_webhook_setting-ok-btn\"]").click();
+      cy.get(".v-dialog").should("not.exist");
+      openWebhookDialog();
+      cy.get(".v-dialog").contains("label", "URL")
+        .parent()
+        .find("input")
+        .should("have.value", URL);
+      cy.get("[data-cy=\"versatile_dialog_webhook_setting-cancel-btn\"]").click();
+      cy.get(".v-dialog").should("not.exist");
+    });
   });
 });
