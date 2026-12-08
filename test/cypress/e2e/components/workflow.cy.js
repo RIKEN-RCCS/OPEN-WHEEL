@@ -625,5 +625,88 @@ describe("components", ()=>{
       cy.get("[data-cy=\"graph-component-row\"]").contains(WORKFLOW_NAME_0)
         .should("not.exist");
     });
+
+    /**
+  コンポーネントの基本機能動作確認
+  右クリックメニューの表示確認
+  試験確認内容：右クリックメニューの各項目の文字が、項目の枠の左端から表示されることを確認
+     */
+    it("右クリックメニューの表示確認-項目の文字が枠の左端から表示されることを確認", ()=>{
+      cy.createComponent(DEF_COMPONENT_WORKFLOW, WORKFLOW_NAME_0, 501, 500);
+      cy.closeProperty();
+      cy.get("[data-cy=\"graph-component-row\"]").contains(WORKFLOW_NAME_0)
+        .rightclick();
+      cy.get("[data-cy=\"graph-component-row\"]").contains("text", "delete")
+        .should("be.visible");
+      cy.screenshot("workflow-context_menu", { capture: "viewport" });
+      cy.get("[data-cy=\"graph-component-row\"]").contains("text", "delete")
+        .then(($text)=>{
+          const rect = $text[0].previousElementSibling.getBoundingClientRect();
+          const text = $text[0].getBoundingClientRect();
+          expect(text.left).to.be.within(rect.left, rect.left + 10);
+        });
+      cy.get("body").type("{esc}");
+    });
+
+    /**
+  プロジェクトの設定の確認
+  environment variables
+  試験確認内容：環境変数の設定ダイアログで追加した変数が、保存後に開き直しても表示されることを確認
+     */
+    it("プロジェクトの設定の確認-environment variables-追加した変数が保存されることを確認", ()=>{
+      const openEnvDialog = ()=>{
+        cy.get(".mdi-cog").closest("button")
+          .click();
+        cy.contains(".v-list-item", "environment variables").click();
+      };
+      openEnvDialog();
+      cy.get(".v-dialog").contains("label", "name")
+        .parent()
+        .find("input")
+        .type("WHEEL_E2E_ENV");
+      cy.get(".v-dialog").contains("label", "value")
+        .parent()
+        .find("input")
+        .type("e2e_value");
+      cy.get(".v-dialog .mdi-plus").closest("button")
+        .click();
+      cy.screenshot("workflow-env_setting_dialog", { capture: "viewport" });
+      cy.get("[data-cy=\"buttons-save-btn\"]").click();
+      cy.get(".v-dialog").should("not.exist");
+      openEnvDialog();
+      cy.get(".v-dialog").contains("WHEEL_E2E_ENV")
+        .should("be.visible");
+      cy.get("[data-cy=\"buttons-cancel-btn\"]").click();
+      cy.get(".v-dialog").should("not.exist");
+    });
+
+    /**
+  プロジェクトの設定の確認
+  webhook
+  試験確認内容：webhookの設定ダイアログで設定したURLが、保存後に開き直しても表示されることを確認
+     */
+    it("プロジェクトの設定の確認-webhook-設定したURLが保存されることを確認", ()=>{
+      const URL = "http://localhost:9999/wheel-e2e-webhook";
+      const openWebhookDialog = ()=>{
+        cy.get(".mdi-cog").closest("button")
+          .click();
+        cy.contains(".v-list-item", "webhook").click();
+      };
+      openWebhookDialog();
+      cy.get(".v-dialog").contains("label", "URL")
+        .parent()
+        .find("input")
+        .type(URL);
+      cy.screenshot("workflow-webhook_setting_dialog", { capture: "viewport" });
+      cy.get("[data-cy=\"versatile_dialog_webhook_setting-ok-btn\"]").click();
+      cy.get(".v-dialog").should("not.exist");
+      openWebhookDialog();
+      cy.get(".v-dialog").contains("label", "URL")
+        .parent()
+        .find("input")
+        .should("have.value", URL);
+      cy.get("[data-cy=\"versatile_dialog_webhook_setting-cancel-btn\"]").click();
+      cy.get(".v-dialog").should("not.exist");
+    });
   });
 });

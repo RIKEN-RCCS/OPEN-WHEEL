@@ -79,7 +79,8 @@ export default {
       default: undefined
     }
   },
-  emits: ["update:modelValue"],
+  //events of the buttons (buttons[].event or buttons[].label)
+  emits: ["update:modelValue", "ok", "cancel", "close", "overwrite", "rename", "skip", "select"],
   computed: {
     dialog: {
       get() {

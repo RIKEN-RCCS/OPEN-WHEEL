@@ -17,7 +17,7 @@
       :x="x + 5"
       :y="y+index*height+height/2 + 3"
       fill="black"
-      :text-anchor="start"
+      text-anchor="start"
       @click.stop="onClick(menu.event)"
     >
       {{ menu.label }}
@@ -44,6 +44,8 @@ export default {
       type: Array
     }
   },
+  //events of the menu items (items[].event)
+  emits: ["copy", "cut", "export", "delete", "clean", "toggle-force-copy", "paste", "import"],
   data() {
     return {
       width: boxWidth * 0.5,
@@ -52,7 +54,6 @@ export default {
   },
   methods: {
     onClick(e) {
-      console.log("DEBUG: contextmenu onClick handler called", e);
       this.$emit(e);
     }
   }

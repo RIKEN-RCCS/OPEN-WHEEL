@@ -51,6 +51,12 @@ export default {
   components: {
     versatileDialog
   },
+  props: {
+    modelValue: {
+      type: Boolean,
+      required: true
+    }
+  },
   emits: ["update:modelValue"],
   data() {
     return {

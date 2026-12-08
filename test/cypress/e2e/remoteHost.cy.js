@@ -67,6 +67,22 @@ describe("remote host", ()=>{
     });
 
     /**
+  構成要素の表示確認
+  「NEW REMOTE HOST SETTING」ボタン押下
+  試験確認内容：リモートホスト設定作成ダイアログのOK/CANCELボタンにアイコンが表示されていることを確認
+     */
+    it("構成要素の表示確認-リモートホスト設定作成ダイアログのボタンにアイコンが表示されていることを確認", ()=>{
+      cy.get("[data-cy=\"remotehost-new_remote_host_setting-btn\"]").click();
+      cy.get("[data-cy=\"add_new_host-add_new_host-card_title\"]").should("be.visible");
+      cy.get("[data-cy=\"add_new_host-cancel-btn\"]").scrollIntoView();
+      cy.screenshot("remotehost-add_new_host-buttons", { capture: "viewport" });
+      cy.get("[data-cy=\"add_new_host-ok-btn\"]").find(".v-btn__prepend .v-icon")
+        .should("exist");
+      cy.get("[data-cy=\"add_new_host-cancel-btn\"]").find(".v-btn__prepend .v-icon")
+        .should("exist");
+    });
+
+    /**
   構成要素の機能動作確認
   タイトル(WHEEL) ボタン押下
   試験確認内容：リモートホスト設定画面に遷移することを確認

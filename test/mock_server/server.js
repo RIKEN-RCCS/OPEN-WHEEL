@@ -46,6 +46,8 @@ const _COMPONENT_FILE_SNAPSHOTS = new Map();
 
 /**ファイルコンテンツVFS（openFile/saveFile用）- フルパス → 文字列コンテンツ*/
 const _FILE_CONTENTS = new Map();
+//webhook settings per project (getWebhook / updateWebhook)
+const _WEBHOOKS = new Map();
 
 /**リモートホストリスト（addHost/getHostListで共有）*/
 const _HOST_LIST = [
@@ -880,6 +882,30 @@ async function start(port = 3101) {
     socket.on("getEnv", (...args)=>{
       const cb = args[args.length - 1];
       cb?.({});
+    });
+
+    /**
+     * Workflow（プロジェクトの設定）: webhook の設定を返す（未設定なら null）
+     * @param {string} projectRootDir - プロジェクトのルートパス
+     * @param {string} rootID - ルートコンポーネントのID
+     * @param {(webhook:any)=>void} cb - 取得コールバック
+     * @returns {void} 返り値なし cbで返す
+     */
+    socket.on("getWebhook", (projectRootDir, rootID, cb)=>{
+      cb?.(_WEBHOOKS.get(projectRootDir) || null);
+    });
+
+    /**
+     * Workflow（プロジェクトの設定）: webhook の設定を保存する
+     * @param {string} projectRootDir - プロジェクトのルートパス
+     * @param {{URL:string,project:boolean,component:boolean}} webhook - 設定
+     * @param {string} componentID - 表示中のコンポーネントのID
+     * @param {(ok:boolean)=>void} cb - 完了コールバック
+     * @returns {void} 返り値なし cbで返す
+     */
+    socket.on("updateWebhook", (projectRootDir, webhook, componentID, cb)=>{
+      _WEBHOOKS.set(projectRootDir, webhook);
+      cb?.(true);
     });
 
     /**
