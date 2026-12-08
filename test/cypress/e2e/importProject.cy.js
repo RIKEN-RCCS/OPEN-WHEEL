@@ -65,4 +65,32 @@ describe("import project", { testIsolation: false }, ()=>{
     });
     cy.get("[data-cy=\"versatile_dialog_change_project/component_status-cancel-btn\"]").click();
   });
+
+  /**
+  実行済みのプロジェクトのインポート
+  試験確認内容：状態を戻す確認ダイアログの対象一覧で、ルートワークフローの行のパスが "./" と表示されることを確認 (aicshud/WHEEL#1075)
+   */
+  it("should show the path of the root workflow in the rewind dialog", ()=>{
+    const FINISHED_ARCHIVE = "cypress/fixtures/importFinishedProjectE2Etest.tgz";
+    cy.get("[data-cy=\"home-import-btn\"]").click();
+    cy.get("[data-cy=\"import_dialog-file_browser\"]").contains("div", "./")
+      .click({ force: true });
+    cy.get("[data-cy=\"import_dialog-upload_file-input\"]").find("input")
+      .selectFile(FINISHED_ARCHIVE, { force: true });
+    cy.get("[data-cy=\"import_dialog-ok-btn\"]").click();
+    cy.get("[data-cy=\"versatile_dialog_IMPORTED_PROJECT_WARNING-ok-btn\"]").click();
+
+    cy.contains("td", "task0").should("be.visible");
+    cy.screenshot("import-rewind_state_dialog-root_path", { capture: "viewport" });
+    cy.contains("td", "task0").closest("tbody")
+      .find("tr")
+      .then(($rows)=>{
+        const paths = [...$rows].map((row)=>{
+          return row.querySelector("td").textContent.trim();
+        });
+        //the order of the components depends on glob
+        expect(paths).to.have.members(["project", "./", "task0"]);
+      });
+    cy.get("[data-cy=\"versatile_dialog_change_project/component_status-cancel-btn\"]").click();
+  });
 });
