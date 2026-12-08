@@ -105,6 +105,12 @@ export default {
     buttons,
     inlineEditor
   },
+  props: {
+    modelValue: {
+      type: Boolean,
+      required: true
+    }
+  },
   emits: [
     "update:modelValue"
   ],

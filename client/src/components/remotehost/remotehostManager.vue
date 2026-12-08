@@ -91,8 +91,8 @@ export default {
     return {
       pwDialog: false,
       pwCallback: null,
-      pwHostname: null,
-      pwMode: null,
+      pwHostname: "",
+      pwMode: "",
       rmDialog: false,
       newHostDialog: false,
       headers: [

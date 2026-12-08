@@ -10,9 +10,6 @@
     @dragenter.prevent
   >
     <component-graph
-      @component-right-click="onComponentRightClick"
-      @connector-right-click="onConnectorRightClick"
-      @vconnector-right-click="onVconnectorRightClick"
       @background-right-click="onBackgroundRightClick"
     />
   </div>
