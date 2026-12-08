@@ -80,7 +80,8 @@ async function checkProjectAndComponentStatus(dir) {
     .map(async (componentJsonFile)=>{
       const { state, ID } = await readJsonGreedy(componentJsonFile);
       if (state !== "not-started") {
-        return { path: path.relative(dir, path.dirname(componentJsonFile)), state, ID };
+        //the root workflow is in dir itself, so its relative path is ""
+        return { path: path.relative(dir, path.dirname(componentJsonFile)) || "./", state, ID };
       }
       return null;
     }));
