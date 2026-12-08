@@ -275,7 +275,7 @@
         <v-card-actions>
           <v-btn
             :disabled="hasError"
-            :prepend-icon="mdi-check"
+            prepend-icon="mdi-check"
             text="OK"
             data-cy="add_new_host-ok-btn"
             @click="submitHost"

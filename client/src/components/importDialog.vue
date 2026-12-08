@@ -17,14 +17,14 @@
       <v-card-actions>
         <v-btn-group>
           <v-btn
-            :prepend-icon="mdi-check"
+            prepend-icon="mdi-check"
             :disabled="isReady"
             text="ok"
             data-cy="import_dialog-ok-btn"
             @click="openImportWarningDialog=true"
           />
           <v-btn
-            :prepend-icon="mdi-close"
+            prepend-icon="mdi-close"
             text="cancel"
             data-cy="import_dialog-cancel-btn"
             @click="closeDialog"
