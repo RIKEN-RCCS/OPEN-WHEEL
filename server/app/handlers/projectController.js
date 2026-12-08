@@ -358,18 +358,22 @@ async function runDispatcher(clientID, projectRootDir, ack) {
     ee.on("taskDispatched", _internal.sendTaskStateList.bind(null, projectRootDir));
     ee.on("taskCompleted", _internal.sendTaskStateList.bind(null, projectRootDir));
     ee.on("taskStateChanged", (task)=>{
+      //sending the list walks the whole project directory and can take a while. Do not make the abort
+      //below wait for it, or the dispatcher keeps dispatching the tasks after the failed one meanwhile
+      //(aicshud/WHEEL#1069). sendTaskStateList never rejects (it logs its own errors).
+      _internal.sendTaskStateList(projectRootDir);
+      if (task.ignoreFailure === true || !["failed", "unknow"].includes(task.state)) {
+        return;
+      }
       stopOnFailure = stopOnFailure.then(async ()=>{
-        await _internal.sendTaskStateList(projectRootDir);
-        if (task.ignoreFailure !== true && ["failed", "unknow"].includes(task.state)) {
-          //abort the rest of the project immediately (other running/pending branches).
-          //do NOT force the project state to "stopped" here: the dispatcher's own natural
-          //completion (unblocked by stopProject()) already concludes and stages the correct,
-          //more specific outcome ("failed"/"unknown"). Forcing "stopped" here used to race
-          //with and clobber that correct state, leaving prj.wheel.json incorrectly staged
-          //(issue #1000). pass the failing task's state through so the dispatcher records it
-          //before being torn down, instead of racing the "taskCompleted" event for it.
-          await stopProject(projectRootDir, task.state);
-        }
+        //abort the rest of the project immediately (other running/pending branches).
+        //do NOT force the project state to "stopped" here: the dispatcher's own natural
+        //completion (unblocked by stopProject()) already concludes and stages the correct,
+        //more specific outcome ("failed"/"unknown"). Forcing "stopped" here used to race
+        //with and clobber that correct state, leaving prj.wheel.json incorrectly staged
+        //(issue #1000). pass the failing task's state through so the dispatcher records it
+        //before being torn down, instead of racing the "taskCompleted" event for it.
+        await stopProject(projectRootDir, task.state);
       }).catch((err)=>{
         //never let this chain reject - it is awaited from the finally block below purely to
         //ensure it has settled, not to propagate its outcome.
