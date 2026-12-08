@@ -12,30 +12,30 @@
     @cancel="$emit('cancel');openDialog=false;"
   >
     <template #message>
-      <v-card-title>
+      <p class="mb-4">
         are you sure you want to change project/component state and read-only mode
-      </v-card-title>
-      <v-card-content>
-        <v-table>
-          <thead>
+      </p>
+      <v-table>
+        <thead>
+          <tr>
             <th class="text-left">
               component
             </th>
             <th class="text-left">
               state
             </th>
-          </thead>
-          <tbody>
-            <tr
-              v-for="item in targets"
-              :key="item.ID"
-            >
-              <td>{{ item.path }}</td>
-              <td>{{ item.state }}</td>
-            </tr>
-          </tbody>
-        </v-table>
-      </v-card-content>
+          </tr>
+        </thead>
+        <tbody>
+          <tr
+            v-for="item in targets"
+            :key="item.ID"
+          >
+            <td>{{ item.path }}</td>
+            <td>{{ item.state }}</td>
+          </tr>
+        </tbody>
+      </v-table>
     </template>
   </versatile-dialog>
 </template>
