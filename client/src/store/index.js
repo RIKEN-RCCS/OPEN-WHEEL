@@ -15,6 +15,19 @@ const logger = (store)=>{
     debug(`${type} set to`, payload);
   });
 };
+//timer which closes the snackbar message shown for a limited time
+let snackbarTimer = null;
+
+/**
+ * cancel the timer of the snackbar message shown for a limited time
+ * (a new message or closing the snackbar must not be closed by the timer of the previous message)
+ */
+function clearSnackbarTimer() {
+  if (snackbarTimer !== null) {
+    clearTimeout(snackbarTimer);
+    snackbarTimer = null;
+  }
+}
 const simpleMutation = (type, state, payload)=>{
   state[type] = payload;
 };
@@ -190,10 +203,14 @@ export default new Vuex.Store({
         return;
       }
       const { message, timeout } = context.state.snackbarQueue.shift();
+      //the new message replaces the current one, so the current one's timer must not close it
+      //(aicshud/WHEEL#1070)
+      clearSnackbarTimer();
       //v-snackbar's timeout is not working at this moment
       //so we add folloing workaround
       if (timeout > 0) {
-        setTimeout(()=>{
+        snackbarTimer = setTimeout(()=>{
+          snackbarTimer = null;
           context.commit("snackbarMessage", "");
           context.commit("openSnackbar", false);
           if (context.state.snackbarQueue.length > 0) {
@@ -207,6 +224,7 @@ export default new Vuex.Store({
       context.commit("openSnackbar", true);
     },
     closeSnackbar: (context)=>{
+      clearSnackbarTimer();
       context.commit("snackbarMessage", "");
       context.commit("openSnackbar", false);
       if (context.state.snackbarQueue.length > 0) {
@@ -219,6 +237,7 @@ export default new Vuex.Store({
      * @param {object} context - Vuex action context
      */
     clearSnackbarQueue: (context)=>{
+      clearSnackbarTimer();
       context.state.snackbarQueue.splice(0);
       context.commit("snackbarMessage", "");
       context.commit("openSnackbar", false);
