@@ -114,6 +114,10 @@ export async function renameComponentDir(projectRootDir, ID, newName) {
     return true;
   }
   const newDir = path.resolve(path.dirname(oldDir), newName);
+  //check before changing anything, so that a failed rename leaves the component as it was
+  if (await _internal.fs.pathExists(newDir)) {
+    return Promise.reject(new Error(`${newName} is already used in the same level`));
+  }
 
   //Update the name property in component JSON before moving
   const componentJson = await _internal.readComponentJson(oldDir);

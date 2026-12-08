@@ -249,11 +249,15 @@ export function registerJob(hostinfo, task) {
       if (reEmpty.test(hook.output)) {
         _internal.getLogger(task.projectRootDir).trace(`${requestName} after cmd output is empty retring`);
 
-        const request2 = structuredClone(request);
-        request2.cmd = hook.cmd;
-        request2.re = reEmpty.toString();
-        delete request2.finishedHook;
-        delete request2.finishedLocalHook;
+        //the request passed here is rwatchd's internal one (it has id, an EventEmitter and so on),
+        //so a new request is made from the properties of the original instead of cloning it.
+        //hostInfo is passed as it is because it can have functions (password, passphrase)
+        const request2 = { cmd: hook.cmd, re: reEmpty.toString() };
+        for (const key of ["argument", "delimiter", "interval", "withoutArgument", "allowEmptyOutput", "numAllowFirstFewEmptyOutput", "hostInfo"]) {
+          if (typeof request[key] !== "undefined") {
+            request2[key] = request[key];
+          }
+        }
 
         const id2 = _internal.addRequest(request2);
         const result2 = _internal.getRequest(id2);

@@ -104,25 +104,41 @@ export async function sendProjectJson(projectRootDir, argProjectJson) {
   getLogger(projectRootDir).trace("projectState: stat=", projectJson.state);
   await emitAll(projectRootDir, "projectJson", projectJson);
 }
-//recursive read component meta data and send task state tree data as list
+
+/**
+ * recursive read component meta data and send task state tree data as list
+ * Errors of the directory walk (e.g. the project is removed during the walk) are logged and
+ * nothing is sent; this function does not reject because it is called from event listeners.
+ * @param {string} projectRootDir - project's root path
+ * @returns {Promise<void>} - resolves after the list is sent
+ */
 export async function sendTaskStateList(projectRootDir) {
-  const p = [];
-  klaw(projectRootDir)
-    .on("data", (item)=>{
-      if (!item.path.endsWith(componentJsonFilename)) {
-        return;
-      }
-      p.push(readJsonGreedy(item.path));
-    })
-    .on("end", async ()=>{
-      const jsonFiles = await Promise.all(p);
-      const data = jsonFiles
-        .filter((e)=>{
-          return e.type === "task" && Object.prototype.hasOwnProperty.call(e, "ancestorsName");
+  let jsonFiles;
+  try {
+    jsonFiles = await new Promise((resolve, reject)=>{
+      const p = [];
+      klaw(projectRootDir)
+        .on("data", (item)=>{
+          if (!item.path.endsWith(componentJsonFilename)) {
+            return;
+          }
+          p.push(readJsonGreedy(item.path));
         })
-        .map(taskStateFilter);
-      await emitAll(projectRootDir, "taskStateList", data);
+        .on("error", reject)
+        .on("end", ()=>{
+          resolve(Promise.all(p));
+        });
     });
+  } catch (err) {
+    getLogger(projectRootDir).warn("sendTaskStateList failed", err);
+    return;
+  }
+  const data = jsonFiles
+    .filter((e)=>{
+      return e.type === "task" && Object.prototype.hasOwnProperty.call(e, "ancestorsName");
+    })
+    .map(taskStateFilter);
+  await emitAll(projectRootDir, "taskStateList", data);
 }
 export async function sendResultsFileDir(projectRootDir, dir) {
   await emitAll(projectRootDir, "resultFilesReady", dir);

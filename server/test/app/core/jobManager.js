@@ -701,6 +701,54 @@ describe("#registerJob", ()=>{
     expect(addRequestStub.callCount).to.equal(2);
   });
 
+  //aicshud/WHEEL#1068: the request passed with "finished" is rwatchd's internal request, which has an
+  //EventEmitter with listeners (functions), so structuredClone() of it threw DataCloneError
+  it("should re-check with a new request when the finished request is rwatchd's internal one", async ()=>{
+    const firstEmitter = new EventEmitter();
+    createRequestStub.returns({ argument: "12345", hostInfo: { host: "dummyHost" } });
+    const secondEmitter = new EventEmitter();
+    addRequestStub.onFirstCall().returns("req-first");
+    addRequestStub.onSecondCall().returns("req-recheck");
+    getRequestStub.withArgs("req-first").returns({ event: firstEmitter });
+    getRequestStub.withArgs("req-recheck").returns({ event: secondEmitter, rt: 0, lastOutput: "recheck success" });
+    getStatusCodeStub.resolves(0);
+    isJobFailedStub.returns(false);
+
+    const p = registerJob(hostinfo, task);
+
+    //the shape of the request which rwatchd emits
+    const internalEvent = new EventEmitter();
+    internalEvent.once("done", ()=>{});
+    const hostInfo = { host: "dummyHost", password: ()=>{
+      return "dummy";
+    } };
+    firstEmitter.emit("finished", {
+      id: "req-first",
+      argument: "12345",
+      checkCount: 3,
+      event: internalEvent,
+      re: /RUNNING/,
+      cmd: "dummyStatCommand",
+      delimiter: "\n",
+      interval: 1000,
+      hostInfo,
+      finishedHook: { cmd: "dummyAfterCommand", withArgument: true, rt: 0, output: "" }
+    });
+    //let the "finished" listener add the re-check request
+    await new Promise((resolve)=>{
+      setImmediate(resolve);
+    });
+    secondEmitter.emit("finished");
+
+    const result = await p;
+    expect(result).to.equal(0);
+    expect(addRequestStub.callCount).to.equal(2);
+    const request2 = addRequestStub.secondCall.args[0];
+    expect(request2).to.include({ cmd: "dummyAfterCommand", argument: "12345", delimiter: "\n", interval: 1000 });
+    expect(request2.hostInfo).to.equal(hostInfo);
+    expect(request2).to.not.have.any.keys("id", "event", "finishedHook", "finishedLocalHook", "checkCount");
+  });
+
   it("should use createRequest if useWebAPI=false", async ()=>{
     const eventEmitter = new EventEmitter();
     const requestObj = {
