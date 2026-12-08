@@ -232,6 +232,40 @@ describe("project Controller handler UT", function () {
     });
   });
 
+  describe("aicshud/WHEEL#1069 - the task after a failed task must not be dispatched", ()=>{
+    let task0;
+    let task1;
+    beforeEach(async ()=>{
+      task0 = await createNewComponent(projectRootDir, projectRootDir, "task", { x: 10, y: 10 });
+      task1 = await createNewComponent(projectRootDir, projectRootDir, "task", { x: 10, y: 200 });
+      await updateComponentProperty(projectRootDir, task0.ID, "script", scriptName);
+      await updateComponentProperty(projectRootDir, task1.ID, "script", scriptName);
+      await fs.outputFile(path.join(projectRootDir, task0.name, scriptName), `${scriptPwd}\n${exit(1)}`);
+      await fs.outputFile(path.join(projectRootDir, task1.name, scriptName), scriptPwd);
+      await addLink(projectRootDir, task0.ID, task1.ID);
+    });
+
+    it("should stop the project without waiting for the task state list to be sent", async ()=>{
+      //the task state list is sent after walking the whole project directory, which takes a while
+      //in a large project. Abort the rest of the project without waiting for it.
+      const sendTaskStateList = _internal.sendTaskStateList;
+      sinon.stub(_internal, "sendTaskStateList").callsFake(async (dir)=>{
+        await new Promise((resolve)=>{
+          setTimeout(resolve, 2000);
+        });
+        return sendTaskStateList(dir);
+      });
+      await new Promise((resolve)=>{
+        _internal.onRunProject("test-client-id", projectRootDir, resolve);
+      });
+      await drainProjectDispatch(projectRootDir);
+
+      expect(await getProjectState(projectRootDir)).to.equal("failed");
+      const componentDir = await getComponentDir(projectRootDir, task1.ID, true);
+      expect((await readComponentJson(componentDir)).state).to.equal("not-started");
+    });
+  });
+
   describe("[reproduction] running a project with an invalid component is rejected before it starts", ()=>{
     it("should not run the project and should ack with the validation error report, not a boolean", async ()=>{
       const hpciss = await createNewComponent(projectRootDir, projectRootDir, "hpciss", { x: 10, y: 10 });
