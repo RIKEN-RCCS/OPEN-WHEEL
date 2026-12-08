@@ -39,6 +39,28 @@ describe("home", { testIsolation: false }, ()=>{
   });
 
   /**
+  構成要素の表示確認
+  IMPORTボタン押下
+  試験確認内容：インポートダイアログのOK/CANCELボタンにアイコンが表示されていることを確認
+   */
+  it("構成要素の表示確認-IMPORTボタン押下-インポートダイアログのボタンにアイコンが表示されていることを確認", ()=>{
+    const icons = {};
+    cy.get("[data-cy=\"home-import-btn\"]").click();
+    cy.get("[data-cy=\"import_dialog-ok-btn\"]").should("be.visible");
+    cy.screenshot("home-import_dialog-buttons", { capture: "viewport" });
+
+    for (const name of ["ok", "cancel"]) {
+      cy.get(`[data-cy="import_dialog-${name}-btn"]`).then(($btn)=>{
+        icons[name] = $btn.find(".v-btn__prepend .v-icon").length;
+      });
+    }
+    cy.get("[data-cy=\"import_dialog-cancel-btn\"]").click(); //Close dialog so subsequent tests start clean
+    cy.then(()=>{
+      expect(icons).to.deep.equal({ ok: 1, cancel: 1 });
+    });
+  });
+
+  /**
   構成要素の機能動作確認
   BATCH MODE押下
   試験確認内容：複数プロジェクトが選択可能であることを確認
