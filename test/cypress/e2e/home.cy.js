@@ -39,6 +39,28 @@ describe("home", { testIsolation: false }, ()=>{
   });
 
   /**
+  構成要素の表示確認
+  IMPORTボタン押下
+  試験確認内容：インポートダイアログのOK/CANCELボタンにアイコンが表示されていることを確認
+   */
+  it("構成要素の表示確認-IMPORTボタン押下-インポートダイアログのボタンにアイコンが表示されていることを確認", ()=>{
+    const icons = {};
+    cy.get("[data-cy=\"home-import-btn\"]").click();
+    cy.get("[data-cy=\"import_dialog-ok-btn\"]").should("be.visible");
+    cy.screenshot("home-import_dialog-buttons", { capture: "viewport" });
+
+    for (const name of ["ok", "cancel"]) {
+      cy.get(`[data-cy="import_dialog-${name}-btn"]`).then(($btn)=>{
+        icons[name] = $btn.find(".v-btn__prepend .v-icon").length;
+      });
+    }
+    cy.get("[data-cy=\"import_dialog-cancel-btn\"]").click(); //Close dialog so subsequent tests start clean
+    cy.then(()=>{
+      expect(icons).to.deep.equal({ ok: 1, cancel: 1 });
+    });
+  });
+
+  /**
   構成要素の機能動作確認
   BATCH MODE押下
   試験確認内容：複数プロジェクトが選択可能であることを確認
@@ -370,5 +392,68 @@ describe("home", { testIsolation: false }, ()=>{
     cy.get("[data-cy=\"home-file_browser-file_browser\"]").contains(PROJECT_NAME_RANDOM + EXTENSION)
       .should("exist");
     cy.get("[data-cy=\"buttons-cancel-btn\"]").click(); //Close NEW dialog without page reload
+  });
+
+  /**
+  機能利用フローの確認
+  プロジェクトのチェックを外す
+  試験確認内容：一覧のプロジェクトのチェックを外しても、例外が発生しないことを確認 (aicshud/WHEEL#1055)
+   */
+  it("機能利用フローの確認-プロジェクトのチェックを外す-例外が発生しないことを確認", ()=>{
+    const PROJECT_NAME_RANDOM = Math.random().toString(32)
+      .substring(2);
+    cy.createProject(PROJECT_NAME_RANDOM, PROJECT_DESCRIPTION);
+    cy.waitProjectList();
+    //Vue reports an exception in a watcher with console.error in the production build
+    cy.window().then((win)=>{
+      cy.spy(win.console, "error").as("consoleError");
+    });
+    cy.get("[data-cy=\"home-project_list-data_table\"]").find("[type=\"checkbox\"]")
+      .first()
+      .check();
+    cy.get("[data-cy=\"home-project_list-data_table\"]").find("[type=\"checkbox\"]")
+      .first()
+      .uncheck();
+    cy.get("[data-cy=\"home-project_list-data_table\"]").find("[type=\"checkbox\"]")
+      .first()
+      .should("not.be.checked");
+    cy.get("@consoleError").then((spy)=>{
+      const messages = spy.getCalls().map((call)=>{
+        return call.args.map(String).join(" ");
+      });
+      expect(messages.filter((message)=>{
+        return /Cannot read properties of null/.test(message);
+      })).to.deep.equal([]);
+    });
+    cy.removeAllProjects();
+  });
+
+  /**
+  機能利用フローの確認
+  新規プロジェクトの作成
+  一覧のプロジェクトにチェックを入れたままNEWで作成
+  試験確認内容：作成場所を選ばなければ、チェックしたプロジェクトの中ではなくホームディレクトリに作成されることを確認 (aicshud/WHEEL#1059)
+   */
+  it("機能利用フローの確認-新規プロジェクトの作成-チェックを入れたままNEW-ホームディレクトリに作成されることを確認", ()=>{
+    const CHECKED_PROJECT = `checked_${Math.random().toString(32)
+      .substring(2)}`;
+    const NEW_PROJECT = `new_${Math.random().toString(32)
+      .substring(2)}`;
+    cy.createProject(CHECKED_PROJECT, PROJECT_DESCRIPTION);
+    cy.waitProjectList();
+    cy.get("[data-cy=\"home-project_list-data_table\"]").find("[type=\"checkbox\"]")
+      .first()
+      .check();
+    cy.get("[data-cy=\"home-new-btn\"]").click();
+    cy.get("[data-cy=\"home-project_name-text_field\"]").type(NEW_PROJECT);
+    cy.get("[data-cy=\"buttons-create-btn\"]").click();
+    cy.waitProjectAppear(NEW_PROJECT);
+    cy.contains("[data-cy=\"home-path-span\"]", NEW_PROJECT + EXTENSION).should("be.visible");
+    cy.screenshot("home-new_project_with_checked_project", { capture: "viewport" });
+    cy.contains("[data-cy=\"home-path-span\"]", NEW_PROJECT + EXTENSION).invoke("text")
+      .then((text)=>{
+        expect(text.trim()).to.equal(`/root/${NEW_PROJECT}${EXTENSION}`);
+      });
+    cy.removeAllProjects();
   });
 });

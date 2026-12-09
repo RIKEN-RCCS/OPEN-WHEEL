@@ -10,7 +10,7 @@
     persistent
   >
     <v-card
-      :title="`${title} [${projectJson.name ||''}]`"
+      :title="`${title} [${projectJson?.name ||''}]`"
       :subtitle="message"
     >
       <v-card-text>
@@ -64,13 +64,10 @@ export default {
   },
   props: {
     modelValue: Boolean,
+    //null until a project is selected on the home screen
     projectJson: {
       type: Object,
-      required: true
-    },
-    projectRootDir: {
-      type: String,
-      required: true
+      default: null
     },
     name: {
       type: String,
@@ -116,6 +113,9 @@ export default {
   },
   watch: {
     projectJson() {
+      if (!this.projectJson) {
+        return;
+      }
       if (this.projectJson.exporter && this.projectJson.exporter.name) {
         this.newName = this.projectJson.exporter.name;
       }

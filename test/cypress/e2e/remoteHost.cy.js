@@ -67,6 +67,22 @@ describe("remote host", ()=>{
     });
 
     /**
+  構成要素の表示確認
+  「NEW REMOTE HOST SETTING」ボタン押下
+  試験確認内容：リモートホスト設定作成ダイアログのOK/CANCELボタンにアイコンが表示されていることを確認
+     */
+    it("構成要素の表示確認-リモートホスト設定作成ダイアログのボタンにアイコンが表示されていることを確認", ()=>{
+      cy.get("[data-cy=\"remotehost-new_remote_host_setting-btn\"]").click();
+      cy.get("[data-cy=\"add_new_host-add_new_host-card_title\"]").should("be.visible");
+      cy.get("[data-cy=\"add_new_host-cancel-btn\"]").scrollIntoView();
+      cy.screenshot("remotehost-add_new_host-buttons", { capture: "viewport" });
+      cy.get("[data-cy=\"add_new_host-ok-btn\"]").find(".v-btn__prepend .v-icon")
+        .should("exist");
+      cy.get("[data-cy=\"add_new_host-cancel-btn\"]").find(".v-btn__prepend .v-icon")
+        .should("exist");
+    });
+
+    /**
   構成要素の機能動作確認
   タイトル(WHEEL) ボタン押下
   試験確認内容：リモートホスト設定画面に遷移することを確認
@@ -572,6 +588,65 @@ describe("remote host", ()=>{
       cy.get("[data-cy=\"navigation-manage_remote_host-btn\"]").click();
       cy.get("[data-cy=\"workflow-remote_host_management-title\"]").should("be.visible");
       cy.get("[data-cy=\"remotehost-items-data_table\"]").should("be.visible");
+      cy.get("[data-cy=\"workflow-remote_host_close-btn\"]").click();
+      cy.removeAllProjects();
+    });
+
+    /**
+     * The connection check of a password-authenticated host opens only one password dialog
+     * when the remote host management dialog is opened from the workflow screen (aicshud/WHEEL#1061).
+     */
+    it("ワークフロー画面から開いたリモートホスト設定で接続確認をすると、パスワード入力ダイアログが1つだけ開くことを確認", ()=>{
+      const PW_LABEL = `pw_${Math.random().toString(36)
+        .substring(2, 10)}`;
+      cy.createAndOpenProject();
+      cy.get("[data-cy=\"workflow-project_name-text\"]").should("be.visible");
+      cy.get("[data-cy=\"tool_bar-navi-icon\"]").click();
+      cy.get("[data-cy=\"navigation-manage_remote_host-btn\"]").click();
+      cy.get("[data-cy=\"remotehost-new_remote_host_setting-btn\"]").click();
+      cy.enterRequiredRemoteHost(PW_LABEL, "wheel_release_test_server", 22, "testuser");
+      cy.get("[data-cy=\"add_new_host-ok-btn\"]").click();
+      cy.contains("[data-cy=\"remotehost-items-data_table\"] tr", PW_LABEL).find("[data-cy=\"remotehost-test-btn\"]")
+        .click();
+      //the dialogs which are open (laid out on the page). a dialog behind another one is counted too
+      const openPasswordDialogs = ($body)=>{
+        return $body.find(".v-overlay__content").filter((i, e)=>{
+          return e.textContent.includes("input password for") && e.getClientRects().length > 0;
+        });
+      };
+      cy.get("body", { timeout: 60000 }).should(($body)=>{
+        expect(openPasswordDialogs($body).length).to.be.at.least(1);
+      });
+      //wait for a second dialog, if any
+      cy.wait(3000);
+      cy.screenshot("remotehost-connection_check-password_dialog", { capture: "viewport" });
+      cy.get("body").then(($body)=>{
+        cy.wrap(openPasswordDialogs($body).length).as("dialogCount");
+      });
+      //answer the open dialogs one by one so that the connection check ends
+      const answerPasswordDialog = (rest)=>{
+        cy.get("body").then(($body)=>{
+          const $dialogs = openPasswordDialogs($body);
+          if ($dialogs.length === 0 || rest === 0) {
+            return;
+          }
+          cy.wrap($dialogs.last()).find("input[type=\"password\"]")
+            .type(Cypress.env("WHEEL_TEST_REMOTE_PASSWORD"), { force: true });
+          cy.get("body").then(($current)=>{
+            const okButton = openPasswordDialogs($current).last()
+              .find("button")
+              .filter((i, e)=>{
+                return e.textContent.trim() === "ok";
+              });
+            okButton[0].click();
+          });
+          cy.wait(1000);
+          answerPasswordDialog(rest - 1);
+        });
+      };
+      answerPasswordDialog(3);
+      cy.get("@dialogCount").should("equal", 1);
+      cy.removeRemoteHostInPlace(PW_LABEL);
       cy.get("[data-cy=\"workflow-remote_host_close-btn\"]").click();
       cy.removeAllProjects();
     });

@@ -431,6 +431,7 @@
         </v-card-title>
         <v-card-text>
           <remotehost-manager
+            v-if="remoteHostDialog"
             :show-snackbar-func="showSnackbar"
           />
         </v-card-text>
@@ -527,8 +528,8 @@ export default {
       mode: 0,
       showLogScreen: false,
       pwDialog: false,
-      pwMode: null,
-      pwHostname: null,
+      pwMode: "",
+      pwHostname: "",
       pwJwtServerURL: null,
       pwCallback: ()=>{},
       descriptionDialog: false,
@@ -564,7 +565,9 @@ export default {
       errorPanelDragging: false,
       errorPanelDragOffsetX: 0,
       errorPanelDragOffsetY: 0,
-      warnDialog: null,
+      warnDialog: false,
+      //the warning of an imported project is shown only once
+      warnDialogShown: false,
       remoteHostDialog: false
     };
   },
@@ -661,7 +664,10 @@ export default {
     this.commitRootComponentID(ID);
 
     onSIO("askPassword", (hostname, mode, jwtServerURL, cb)=>{
-      console.log("DEBUG: ", hostname, mode, jwtServerURL);
+      //the remote host manager in remoteHostDialog asks the password by itself (aicshud/WHEEL#1061)
+      if (this.remoteHostDialog) {
+        return;
+      }
       this.pwCallback = (pw)=>{
         cb(pw);
       };
@@ -701,7 +707,8 @@ export default {
       this.commitProjectReadOnly(projectJson.readOnly);
       this.commitComponentPath(projectJson.componentPath);
       this.commitWaitingProjectJson(false);
-      if (this.warnDialog === null && projectJson.exportInfo && projectJson.exportInfo.notChanged) {
+      if (!this.warnDialogShown && projectJson.exportInfo && projectJson.exportInfo.notChanged) {
+        this.warnDialogShown = true;
         this.warnDialog = true;
       }
     });
