@@ -1773,6 +1773,18 @@ async function start(port = 3101) {
      * @param {(list:any[])=>void} cb - 取得コールバック
      * @returns {void} 返り値なし cbでホストリストを返す
      */
+    /**
+     * 接続確認 (パスワード認証として、パスワードを問い合わせる)
+     * @param {object} hostInfo - 接続確認するホスト情報
+     * @param {(rt:string)=>void} cb - ACKコールバック
+     * @returns {void} 返り値なし
+     */
+    socket.on("tryToConnect", (hostInfo, cb)=>{
+      socket.emit("askPassword", hostInfo.host, "password", null, (pw)=>{
+        cb?.(pw === null ? "canceled" : "success");
+      });
+    });
+
     socket.on("getHostList", (cb)=>{
       return cb?.([..._HOST_LIST]);
     });

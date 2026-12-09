@@ -302,6 +302,14 @@ export default {
       }
       return this.selectedInTable.length > 0 ? this.selectedInTable[0].path : this.home;
     },
+    //parent directory of a new project: the directory selected in the dialog, or the home directory.
+    //the project checked in the list is not used, so that a project is not created in another project
+    newProjectParentDir() {
+      if (this.selectedInTree) {
+        return this.selectedInTree.replace(reProjectJsonFilename, "");
+      }
+      return this.home;
+    },
     buttons() {
       const open = { icon: "mdi-check", label: "open" };
       const create = { icon: "mdi-plus", label: "create", disabled: this.hasError };
@@ -403,11 +411,11 @@ export default {
       this.dialogTitle = "";
     },
     createProject() {
-      const path = `${this.selected || "."}/${this.newProjectName}`;
+      const path = `${this.newProjectParentDir || "."}/${this.newProjectName}`;
       this.loading = true;
       SIO.emitGlobal("addProject", path, this.newProjectDescription, (rt)=>{
         if (!rt) {
-          console.log("create project failed", this.selected, this.newProjectName, this.newProjectDescription, path);
+          console.log("create project failed", this.newProjectParentDir, this.newProjectName, this.newProjectDescription, path);
           this.forceUpdateProjectList();
           return;
         }
