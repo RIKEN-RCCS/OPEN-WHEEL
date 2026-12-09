@@ -431,6 +431,7 @@
         </v-card-title>
         <v-card-text>
           <remotehost-manager
+            v-if="remoteHostDialog"
             :show-snackbar-func="showSnackbar"
           />
         </v-card-text>
@@ -663,7 +664,10 @@ export default {
     this.commitRootComponentID(ID);
 
     onSIO("askPassword", (hostname, mode, jwtServerURL, cb)=>{
-      console.log("DEBUG: ", hostname, mode, jwtServerURL);
+      //the remote host manager in remoteHostDialog asks the password by itself (aicshud/WHEEL#1061)
+      if (this.remoteHostDialog) {
+        return;
+      }
       this.pwCallback = (pw)=>{
         cb(pw);
       };
