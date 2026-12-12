@@ -4,6 +4,7 @@
  * See License in the project root for the license information.
  */
 import { EventEmitter } from "events";
+import { readFileSync } from "node:fs";
 import { expect } from "chai";
 import sinon from "sinon";
 import { _internal, getFirstCapture, getBulkFirstCapture, isJobFailed, getStatusCode, createRequestForWebAPI, createRequest, registerJob, cancelJobStatusCheck } from "../../../app/core/jobManager.js";
@@ -194,6 +195,27 @@ describe("#isJobFailed", ()=>{
 
     it("should return true for PC=1 (canceled via pjdel - e.g. stopProject) since 1 is not an accepted code", ()=>{
       expect(isJobFailed(fugakuJS, "1")).to.be.true;
+    });
+  });
+  //aicshud/WHEEL#1051: the status of a finished job of SLURM is the State of sacct (e.g. COMPLETED)
+  describe("SLURM of server/app/db/jobScheduler.json (aicshud/WHEEL#1051)", ()=>{
+    const SLURM = JSON.parse(readFileSync(new URL("../../../app/db/jobScheduler.json", import.meta.url), "utf8")).SLURM;
+    it("should not judge a completed job as failed", async ()=>{
+      const task = { projectRootDir: "/some/project", jobID: "705862", type: "task" };
+      sinon.stub(_internal, "getLogger").returns({ debug: sinon.stub(), trace: sinon.stub(), warn: sinon.stub() });
+
+      try {
+        //output of statAfter (sacct -P --delimiter=, -o JobID,State,ExitCode -n -j 705862)
+        expect(await getStatusCode(SLURM, task, 0, "705862,COMPLETED,0:0\n705862.batch,COMPLETED,0:0\n")).to.equal(0);
+      } finally {
+        sinon.restore();
+      }
+      expect(task.jobStatus).to.equal("COMPLETED");
+      expect(isJobFailed(SLURM, task.jobStatus)).to.be.false;
+    });
+    it("should judge a failed job as failed", ()=>{
+      expect(isJobFailed(SLURM, "FAILED")).to.be.true;
+      expect(isJobFailed(SLURM, "CANCELLED")).to.be.true;
     });
   });
 });
@@ -782,6 +804,7 @@ describe("#registerJob", ()=>{
   });
 
   it("should increment error count on 'checked' if request.rt != 0 and reject when it exceeds max", async ()=>{
+    hostinfo.maxStatusCheckError = 2;
     const eventEmitter = new EventEmitter();
     const requestObj = {
       argument: "12345",
@@ -823,6 +846,30 @@ describe("#registerJob", ()=>{
       expect(err.message).to.equal("max status check error exceeded");
       expect(delRequestStub.calledOnceWithExactly("req-abc")).to.be.true;
     }
+  });
+
+  //aicshud/WHEEL#1042: the limit is the setting of the remote host (max number of status check
+  //error allowed), which jobScheduler.json does not have
+  it("should use maxStatusCheckError of the remote host setting (aicshud/WHEEL#1042)", async ()=>{
+    delete _internal.jobScheduler.dummyJS.maxStatusCheckError;
+    hostinfo.maxStatusCheckError = 1;
+    const eventEmitter = new EventEmitter();
+    const requestObj = { argument: "12345", hostInfo: { host: "dummyHost" }, event: eventEmitter };
+    createRequestStub.returns(requestObj);
+    addRequestStub.returns("req-host");
+    getRequestStub.returns(requestObj);
+
+    const p = registerJob(hostinfo, task);
+    for (const checkCount of [1, 2]) {
+      eventEmitter.emit("checked", { argument: "12345", hostInfo: { host: "dummyHost" }, rt: 999, checkCount, lastOutput: "some output" });
+    }
+    let err;
+    try {
+      await p;
+    } catch (e) {
+      err = e;
+    }
+    expect(err?.message).to.equal("max status check error exceeded");
   });
 
   it("should reject if isJobFailed returns true", async ()=>{

@@ -70,6 +70,19 @@ describe("project Controller UT", function () {
     }
   });
   describe("#runProject", ()=>{
+    //the root workflow has no parent, so "same as parent" (2) works as "keep files", as the user
+    //guide says (aicshud/WHEEL#1039)
+    it("should keep files when the root workflow is same as parent", async ()=>{
+      const rootWF = await fs.readJson(path.resolve(projectRootDir, componentJsonFilename));
+      await updateComponentProperty(projectRootDir, rootWF.ID, "cleanupFlag", 2);
+      let doCleanup;
+      sinon.stub(Dispatcher.prototype, "start").callsFake(async function () {
+        doCleanup = this.doCleanup;
+        return "finished";
+      });
+      await runProject(projectRootDir);
+      expect(doCleanup).to.be.false;
+    });
     describe("one local task", ()=>{
       let task0;
       beforeEach(async ()=>{

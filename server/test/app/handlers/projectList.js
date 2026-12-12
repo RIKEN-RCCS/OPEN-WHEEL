@@ -17,6 +17,7 @@ import { onRemoveProjects } from "../../../app/handlers/projectList.js";
 import { createNewProject } from "../../../app/core/projectOperations.js";
 import { onSaveFile, flushPendingSaves } from "../../../app/handlers/rapid.js";
 import { projectList } from "../../../app/db/db.js";
+import { setProjectState } from "../../../app/core/projectJsonFileOperator.js";
 
 describe("projectList handler UT", ()=>{
   const testDirRoot = "WHEEL_TEST_TMP_PROJECTLIST";
@@ -47,6 +48,20 @@ describe("projectList handler UT", ()=>{
   });
 
   describe("#onRemoveProjects", ()=>{
+    //aicshud/WHEEL#1064: a running project must be stopped before it is removed
+    for (const state of ["running", "preparing"]) {
+      it(`should not remove a ${state} project`, async ()=>{
+        await setProjectState(projectRootDir, state, true);
+        const { id } = projectList.query("path", projectRootDir);
+        const results = [];
+        await onRemoveProjects({ emit: ()=>{} }, [id], (rt)=>{
+          results.push(rt);
+        });
+        expect(results).to.deep.equal([false]);
+        expect(await fs.pathExists(projectRootDir)).to.be.true;
+        expect(projectList.query("path", projectRootDir)).to.not.be.undefined;
+      });
+    }
     //aicshud/WHEEL#1060: a save from the text editor which is still pending (debounced) when the
     //project is removed was written 10 seconds later and failed with ENOENT
     it("should discard the pending text-editor saves of the removed project", async ()=>{
