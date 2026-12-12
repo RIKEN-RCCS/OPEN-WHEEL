@@ -362,7 +362,7 @@ async function runDispatcher(clientID, projectRootDir, ack) {
       //below wait for it, or the dispatcher keeps dispatching the tasks after the failed one meanwhile
       //(aicshud/WHEEL#1069). sendTaskStateList never rejects (it logs its own errors).
       _internal.sendTaskStateList(projectRootDir);
-      if (task.ignoreFailure === true || !["failed", "unknow"].includes(task.state)) {
+      if (task.ignoreFailure === true || !["failed", "unknown"].includes(task.state)) {
         return;
       }
       stopOnFailure = stopOnFailure.then(async ()=>{
