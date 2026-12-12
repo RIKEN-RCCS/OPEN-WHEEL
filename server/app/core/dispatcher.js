@@ -269,9 +269,10 @@ class Dispatcher extends EventEmitter {
 
   async _asyncInit() {
     this.cwfJson = await readJsonGreedy(path.resolve(this.cwfDir, componentJsonFilename));
-    //overwrite doCleanup if parent's cleanupFlag is not "2"
-    if (this.cwfJson.cleanupFlag !== "2") {
-      this.doCleanup = this.cwfJson.cleanupFlag === "0";
+    //cleanupFlag is a number (0: remove files, 1: keep files, 2: same as parent).
+    //keep the value given by the parent dispatcher if it is 2
+    if (this.cwfJson.cleanupFlag !== 2) {
+      this.doCleanup = this.cwfJson.cleanupFlag === 0;
     }
     //overwrite environment variables
     return true;
@@ -753,6 +754,8 @@ class Dispatcher extends EventEmitter {
     const childEnv = Object.assign({}, this.env, component.env);
     const child = new Dispatcher(this.projectRootDir, component.ID, childDir, this.projectStartTime,
       this.componentPath, childEnv, ancestorsType);
+    //for the child whose cleanupFlag is "same as parent"
+    child.doCleanup = this.doCleanup;
     if (needEventHandler) {
       child.on("break", async ()=>{
         logDebug(this.projectRootDir, `${this.cwfDir}/${component.name}`, "break event recieved from", child.cwfDir);
