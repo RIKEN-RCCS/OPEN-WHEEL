@@ -149,4 +149,30 @@ describe("file links to and from the parent after editing (aicshud/WHEEL#1050)",
       expect(await fs.readFile(path.resolve(projectRootDir, task2.name, "in.txt"), "utf-8")).to.equal("task0\n");
     });
   });
+
+  //projects that were broken before the fix (e.g. the one attached to the issue) must still run
+  describe("running a project whose parent already has a removed component in origin", ()=>{
+    let task2;
+    beforeEach(async ()=>{
+      await fs.outputFile(path.resolve(projectRootDir, wf0.name, task0.name, scriptName), `${scriptHeader}\necho task0 > out.txt\n`);
+      await updateComponentProperty(projectRootDir, task0.ID, "script", scriptName);
+      await addFileLink(projectRootDir, task0.ID, "out.txt", wf0.ID, "out.txt");
+      task2 = await createNewComponent(projectRootDir, projectRootDir, "task", { x: 10, y: 200 });
+      await addInputFile(projectRootDir, task2.ID, "in.txt");
+      await fs.outputFile(path.resolve(projectRootDir, task2.name, scriptName), `${scriptHeader}\ncat in.txt\n`);
+      await updateComponentProperty(projectRootDir, task2.ID, "script", scriptName);
+      await addFileLink(projectRootDir, wf0.ID, "out.txt", task2.ID, "in.txt");
+      //task1 is not used here (it has no link, so removing it does not touch wf0)
+      await removeComponent(projectRootDir, task1.ID);
+      const wf0Json = await readJson(wf0.name);
+      wf0Json.outputFiles[0].origin.push({ srcNode: "ID-of-a-removed-component", srcName: "out.txt" });
+      await fs.writeJson(path.resolve(projectRootDir, wf0.name, componentJsonFilename), wf0Json, { spaces: 4 });
+    });
+    it("should ignore the removed component, run to the end and deliver task0's file to task2", async ()=>{
+      const projectJson = await fs.readJson(path.resolve(projectRootDir, projectJsonFilename));
+      const DP = new Dispatcher(projectRootDir, rootWF.ID, projectRootDir, "dummy start time", projectJson.componentPath, {}, "");
+      expect(await DP.start()).to.equal("finished");
+      expect(await fs.readFile(path.resolve(projectRootDir, task2.name, "in.txt"), "utf-8")).to.equal("task0\n");
+    });
+  });
 });
