@@ -311,7 +311,11 @@ class Executer {
       retry: false
     };
 
-    job.retry = needsRetry.bind(null, task);
+    //simple-batch-system calls retry() with the rejected value (the task object itself), which must
+    //not be taken as the return value of the checker (aicshud/WHEEL#1037)
+    job.retry = ()=>{
+      return needsRetry(task);
+    };
     task.sbsID = this.batch.qsub(job);
     if (task.sbsID !== null) {
       await setTaskState(task, "waiting");
