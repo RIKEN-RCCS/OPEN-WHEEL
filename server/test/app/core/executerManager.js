@@ -586,6 +586,14 @@ describe("UT for executerManager class", function () {
     afterEach(()=>{
       sinon.restore();
     });
+    //aicshud/WHEEL#1042: execution interval of the remote host setting
+    it("should wait execInterval of the host setting between the executions (aicshud/WHEEL#1042)", function () {
+      expect(new LocalTaskExecuter({ host: "localhost", execInterval: 3 }, false).batch.interval).to.equal(3000);
+      expect(new LocalTaskExecuter({ host: "localhost", execInterval: 0 }, false).batch.interval).to.equal(0);
+      //default: 1 second for tasks, 5 seconds for jobs
+      expect(new LocalTaskExecuter(null, false).batch.interval).to.equal(1000);
+      expect(new LocalTaskExecuter({ host: "localhost" }, true).batch.interval).to.equal(5000);
+    });
     it("should create a LocalTaskExecuter for a local task", function () {
       const task = { projectRootDir: "/test/project", remotehostID: "localhost", useJobScheduler: false };
       const hostinfo = null;

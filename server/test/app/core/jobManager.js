@@ -825,6 +825,30 @@ describe("#registerJob", ()=>{
     }
   });
 
+  //aicshud/WHEEL#1042: the limit is the setting of the remote host (max number of status check
+  //error allowed), which jobScheduler.json does not have
+  it("should use maxStatusCheckError of the remote host setting (aicshud/WHEEL#1042)", async ()=>{
+    delete _internal.jobScheduler.dummyJS.maxStatusCheckError;
+    hostinfo.maxStatusCheckError = 1;
+    const eventEmitter = new EventEmitter();
+    const requestObj = { argument: "12345", hostInfo: { host: "dummyHost" }, event: eventEmitter };
+    createRequestStub.returns(requestObj);
+    addRequestStub.returns("req-host");
+    getRequestStub.returns(requestObj);
+
+    const p = registerJob(hostinfo, task);
+    for (const checkCount of [1, 2]) {
+      eventEmitter.emit("checked", { argument: "12345", hostInfo: { host: "dummyHost" }, rt: 999, checkCount, lastOutput: "some output" });
+    }
+    let err;
+    try {
+      await p;
+    } catch (e) {
+      err = e;
+    }
+    expect(err?.message).to.equal("max status check error exceeded");
+  });
+
   it("should reject if isJobFailed returns true", async ()=>{
     task.jobStatus = -999;
 
