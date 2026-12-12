@@ -196,9 +196,13 @@ function getStringVar(target, alt) {
  *   3. ~/.wheel/{filename}
  *   4. server/app/db/{filename}     (package defaults)
  * @param {string} filename - config file's name (e.g. "server.json")
+ * @param {object} [options] - options
+ * @param {boolean} [options.useEnv] - give WHEEL_* environment variables the top priority (default: only
+ * for server.json). They are the settings of the server; every top level key of the other files (e.g.
+ * jobScheduler.json) must be one of their entries, so they must not be mixed into them (aicshud/WHEEL#1038)
  * @returns {Promise<object>} merged config
  */
-async function loadWheelConfig(filename) {
+async function loadWheelConfig(filename, { useEnv = filename === "server.json" } = {}) {
   const packageDefaults = JSON.parse(await fs.readFile(path.resolve(__dirname, filename), "utf-8"));
 
   //load ~/.wheel/{filename} as user defaults
@@ -236,7 +240,7 @@ async function loadWheelConfig(filename) {
     //(extractWheelEnvOverrides() already drops keys coerced to undefined, so a blank
     //env var such as WHEEL_PORT="" never shadows a config file.)
     defaults: { ...packageDefaults, ...dotWheelConfig },
-    overrides: { ...envDirConfig, ...extractWheelEnvOverrides() }
+    overrides: { ...envDirConfig, ...(useEnv ? extractWheelEnvOverrides() : {}) }
   });
   return config;
 }
