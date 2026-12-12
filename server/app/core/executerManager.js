@@ -240,7 +240,8 @@ class Executer {
     this.hostinfo = hostinfo;
     const maxNumJob = getMaxNumJob(hostinfo);
     const hostname = hostinfo != null ? hostinfo.host : null;
-    const execInterval = isJob ? 5 : 1;
+    //execution interval of the remote host setting; 5 seconds for jobs and 1 second for tasks by default
+    const execInterval = Number.isFinite(hostinfo?.execInterval) ? hostinfo.execInterval : (isJob ? 5 : 1);
     this.batch = new SBS({
       exec: async (task)=>{
         task.startTime = getDateString(true, true);

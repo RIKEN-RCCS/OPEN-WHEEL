@@ -782,6 +782,7 @@ describe("#registerJob", ()=>{
   });
 
   it("should increment error count on 'checked' if request.rt != 0 and reject when it exceeds max", async ()=>{
+    hostinfo.maxStatusCheckError = 2;
     const eventEmitter = new EventEmitter();
     const requestObj = {
       argument: "12345",
