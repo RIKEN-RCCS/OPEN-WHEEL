@@ -1584,6 +1584,53 @@ describe("UT for Dispatcher class", function () {
   //the project has already been torn down (eventEmitters.delete(projectRootDir) already ran,
   //e.g. via a late-resolving job-status poll or remote command) must not crash - there is
   //simply no one left to notify.
+  //cleanupFlag is a number (0: remove files, 1: keep files, 2: same as parent)
+  describe("cleanupFlag of the workflow (aicshud/WHEEL#1039)", ()=>{
+    /**
+     * dispatcher of the root workflow whose cleanupFlag is the given value
+     * @param {number} cleanupFlag - cleanupFlag of the root workflow
+     * @returns {Promise<object>} - dispatcher after _asyncInit
+     */
+    async function dispatcherWith(cleanupFlag) {
+      await updateComponentProperty(projectRootDir, rootWF.ID, "cleanupFlag", cleanupFlag);
+      const projJson = await fs.readJson(path.resolve(projectRootDir, projectJsonFilename));
+      const DP = new Dispatcher(projectRootDir, rootWF.ID, projectRootDir, "dummy start time", projJson.componentPath, {}, "");
+      DP.doCleanup = "inherited";
+      await DP._asyncInit();
+      return DP;
+    }
+    it("should remove files when cleanupFlag is 0 (remove files)", async ()=>{
+      expect((await dispatcherWith(0)).doCleanup).to.be.true;
+    });
+    it("should keep files when cleanupFlag is 1 (keep files)", async ()=>{
+      expect((await dispatcherWith(1)).doCleanup).to.be.false;
+    });
+    it("should keep the value given by the parent when cleanupFlag is 2 (same as parent)", async ()=>{
+      expect((await dispatcherWith(2)).doCleanup).to.equal("inherited");
+    });
+    it("should give its own value to the dispatcher of a sub workflow", async ()=>{
+      const workflow0 = await createNewComponent(projectRootDir, projectRootDir, "workflow", { x: 10, y: 10 });
+      await updateComponentProperty(projectRootDir, workflow0.ID, "cleanupFlag", 2);
+      const projJson = await fs.readJson(path.resolve(projectRootDir, projectJsonFilename));
+      const DP = new Dispatcher(projectRootDir, rootWF.ID, projectRootDir, "dummy start time", projJson.componentPath, {}, "");
+      DP.doCleanup = true;
+      let childDoCleanup;
+      sinon.stub(Dispatcher.prototype, "start").callsFake(async function () {
+        await this._asyncInit();
+        childDoCleanup = this.doCleanup;
+        return "finished";
+      });
+
+      try {
+        const updated = await fs.readJson(path.resolve(projectRootDir, workflow0.name, componentJsonFilename));
+        await DP._delegate(updated, false);
+      } finally {
+        sinon.restore();
+      }
+      expect(childDoCleanup).to.be.true;
+    });
+  });
+
   describe("#_setComponentState (aicshud/WHEEL#1019)", ()=>{
     it("should not throw when eventEmitters has no entry for the project (project already torn down)", async ()=>{
       const projectJson = await fs.readJson(path.resolve(projectRootDir, projectJsonFilename));
