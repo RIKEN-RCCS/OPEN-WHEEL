@@ -1412,6 +1412,31 @@ describe("UT for Dispatcher class", function () {
         expect(fs.existsSync(path.resolve(projectRootDir, "for0_2", "skip_dir"))).to.be.false;
       });
     });
+    //aicshud/WHEEL#1053: a name without "/" matches at any level, as in .gitignore
+    describe("while component with skipCopy of a file in a lower component (aicshud/WHEEL#1053)", ()=>{
+      let while0;
+      let task0;
+      beforeEach(async ()=>{
+        while0 = await createNewComponent(projectRootDir, projectRootDir, "while", { x: 10, y: 10 });
+        await updateComponentProperty(projectRootDir, while0.ID, "condition", "WHEEL_CURRENT_INDEX < 3");
+        await updateComponentProperty(projectRootDir, while0.ID, "skipCopy", ["text.txt", "*.log", "task0/sub/skipped.dat"]);
+        task0 = await createNewComponent(projectRootDir, path.resolve(projectRootDir, while0.name), "task", { x: 10, y: 10 });
+        await updateComponentProperty(projectRootDir, task0.ID, "script", scriptName);
+        await fs.outputFile(path.join(projectRootDir, while0.name, task0.name, scriptName),
+          `${scriptHeader}\necho "loop=\${WHEEL_CURRENT_INDEX}" >> text.txt\necho log >> run.log\nmkdir -p sub\necho data >> sub/skipped.dat\necho data >> sub/kept.dat\n`);
+        projectJson = await fs.readJson(path.resolve(projectRootDir, projectJsonFilename));
+      });
+      it("should not copy the files which match the patterns in the lower component", async ()=>{
+        const DP = new Dispatcher(projectRootDir, rootWF.ID, projectRootDir, "dummy start time", projectJson.componentPath, {}, "");
+        expect(await DP.start()).to.be.equal("finished");
+        const last = path.resolve(projectRootDir, `${while0.name}_2`, task0.name);
+        expect(await fs.readFile(path.join(last, "text.txt"), "utf-8")).to.equal("loop=2\n");
+        expect(await fs.readFile(path.join(last, "run.log"), "utf-8")).to.equal("log\n");
+        expect(await fs.readFile(path.join(last, "sub", "skipped.dat"), "utf-8")).to.equal("data\n");
+        //a file which does not match is copied from the previous trip
+        expect(await fs.readFile(path.join(last, "sub", "kept.dat"), "utf-8")).to.equal("data\ndata\ndata\n");
+      });
+    });
     describe("foreach component with skipCopy glob pattern", ()=>{
       let foreach0;
       let task0;
