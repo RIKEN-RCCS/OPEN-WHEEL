@@ -22,7 +22,7 @@ chai.use(sinonChai);
 import sinon from "sinon";
 
 //testee
-import { isEmptyDir, extractAndReadArchiveMetadata, importProject, _internal } from "../../../app/core/importProject.js";
+import { isEmptyDir, extractAndReadArchiveMetadata, importProject, importProjectFromGitRepository, _internal } from "../../../app/core/importProject.js";
 
 //test data
 const __filename = fileURLToPath(import.meta.url);
@@ -97,6 +97,31 @@ describe("import project UT", function () {
       expect(rewriteHostsStub).to.be.calledOnce;
       expect(rewriteHostsStub.getCall(0).args[1]).to.deep.equal(hostMap);
       expect(_internal.projectList.data[0].path).to.equal(path.resolve(testDirRoot, "new_project.wheel"));
+    });
+  });
+  //aicshud/WHEEL#1040: the import from a git repository did not do what the import from an archive does
+  //after cloning (remove origin, and set the committer, .gitignore and git lfs)
+  describe("#importProjectFromGitRepository", ()=>{
+    const repoDir = path.resolve(testDirRoot, "repo");
+    beforeEach(async ()=>{
+      sinon.stub(_internal, "getHosts").returns([]);
+      await exec(`cp ${testArchiveFile} ${testArchiveFile}.bak`);
+      const { dir } = await extractAndReadArchiveMetadata(testArchiveFile);
+      await fs.copy(dir, repoDir);
+      await fs.remove(dir);
+    });
+    afterEach(async ()=>{
+      sinon.restore();
+      await exec(`mv ${testArchiveFile}.bak ${testArchiveFile}`);
+    });
+    it("should remove origin and set up the repository of the imported project", async ()=>{
+      const projectRootDir = await importProjectFromGitRepository("dummyClientID", repoDir, path.resolve(testDirRoot, "imported"));
+      const { stdout: remotes } = await exec("git remote", { cwd: projectRootDir });
+      expect(remotes.trim()).to.equal("");
+      //the committer is set unless it is set globally
+      const { stdout: userName } = await exec("git config user.name", { cwd: projectRootDir });
+      expect(userName.trim()).not.to.equal("");
+      expect(await fs.readFile(path.resolve(projectRootDir, ".gitignore"), "utf8")).to.include("wheel.log");
     });
   });
 });

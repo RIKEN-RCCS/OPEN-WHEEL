@@ -83,6 +83,8 @@ FROM run_base AS ut
 WORKDIR /usr/src/
 COPY common common
 COPY server server
+# tested by server/test/app/entrypoint.js
+COPY entrypoint.sh entrypoint.sh
 WORKDIR /usr/src/server
 CMD ["npm", "run", "coverage"]
 

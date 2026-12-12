@@ -31,15 +31,21 @@ fi
 # the password is no longer needed. do not pass it to WHEEL and the tasks it spawns
 unset WHEEL_ANONYMOUS_PASSWORD
 
-# start an ssh-agent for the WHEEL server. WHEEL spawns many `ssh` subprocesses
+# use the ssh-agent of the host if its socket is given (-v "${SSH_AUTH_SOCK}:/ssh-agent"
+# -e SSH_AUTH_SOCK=/ssh-agent, see documentMD/user_guide/_reference/2_remotehost_screen/ssh_auth.md).
+# otherwise start an ssh-agent for the WHEEL server. WHEEL spawns many `ssh` subprocesses
 # (ssh-client-wrapper) that inherit SSH_AUTH_SOCK from this process, so with
 # AddKeysToAgent in the user's ssh config the key passphrase is entered once (via
 # the browser prompt) and reused, and agent forwarding works for ProxyJump chains.
 # The socket lives on a container-local path (/tmp is not bind-mounted) so nothing
 # is written into a bind-mounted home - a shared /etc/bash.bashrc line (see
 # Dockerfile) lets `docker exec ... bash` pick up the same agent.
-export SSH_AUTH_SOCK=/tmp/wheel-ssh-agent.sock
-rm -f "${SSH_AUTH_SOCK}"
-ssh-agent -a "${SSH_AUTH_SOCK}" > /dev/null
+if [ -n "${SSH_AUTH_SOCK}" ] && [ -S "${SSH_AUTH_SOCK}" ]; then
+  echo "use ssh-agent given by SSH_AUTH_SOCK = ${SSH_AUTH_SOCK}"
+else
+  export SSH_AUTH_SOCK=/tmp/wheel-ssh-agent.sock
+  rm -f "${SSH_AUTH_SOCK}"
+  ssh-agent -a "${SSH_AUTH_SOCK}" > /dev/null
+fi
 
 exec npm start
