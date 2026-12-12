@@ -7,6 +7,7 @@ import fs from "fs-extra";
 import path from "path";
 import { EventEmitter } from "events";
 import { glob, hasMagic } from "glob";
+import { minimatch } from "minimatch";
 import { debounce } from "perfect-debounce";
 import nunjucks from "nunjucks";
 nunjucks.configure({ autoescape: true });
@@ -76,7 +77,10 @@ const wheelSystemEnv = [
 const taskDB = new Map();
 //private functions
 /**
- * check if target path matches any skipCopy patterns
+ * check if target path matches any skipCopy patterns.
+ * as in .gitignore, a pattern without "/" matches a file or directory of that name at any level
+ * under baseDir (aicshud/WHEEL#1053), and a pattern with "/" is a path relative to baseDir.
+ * a directory which matches is skipped with all its contents.
  * @param {string} target - absolute path to check
  * @param {string} baseDir - base directory path
  * @param {Array<string>} skipCopyPatterns - array of glob patterns
@@ -86,16 +90,21 @@ async function shouldSkipCopy(target, baseDir, skipCopyPatterns) {
   if (!skipCopyPatterns || skipCopyPatterns.length === 0) {
     return false;
   }
-  const relativePath = path.relative(baseDir, target);
-  for (const pattern of skipCopyPatterns) {
-    if (hasMagic(pattern)) {
-      const matched = await glob(pattern, { cwd: baseDir });
-      if (matched.some((matchedPath)=>{
-        return relativePath === matchedPath || relativePath.startsWith(`${matchedPath}${path.sep}`);
-      })) {
-        return true;
+  const segments = path.relative(baseDir, target).split(path.sep);
+  for (const rawPattern of skipCopyPatterns) {
+    const pattern = rawPattern.replace(/\/+$/, "");
+    if (pattern === "") {
+      continue;
+    }
+    if (pattern.includes("/")) {
+      for (let i = 1; i <= segments.length; i++) {
+        if (minimatch(segments.slice(0, i).join("/"), pattern, { dot: true })) {
+          return true;
+        }
       }
-    } else if (relativePath === pattern || relativePath.startsWith(`${pattern}${path.sep}`)) {
+    } else if (segments.some((segment)=>{
+      return minimatch(segment, pattern, { dot: true });
+    })) {
       return true;
     }
   }
