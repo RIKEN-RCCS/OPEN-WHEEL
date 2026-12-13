@@ -35,7 +35,7 @@ const projectRootDir = path.resolve(testDirRoot, "testProject.wheel");
 const readJson = (...dirs)=>{
   return fs.readJson(path.resolve(projectRootDir, ...dirs, componentJsonFilename));
 };
-const TYPES = [["cut", 1077]];
+const TYPES = [["copy", 1078], ["cut", 1077]];
 const componentIDs = async ()=>{
   const projectJson = await fs.readJson(path.resolve(projectRootDir, projectJsonFilename));
   return Object.keys(projectJson.componentPath);
@@ -285,5 +285,18 @@ describe("file links after editing", function () {
         });
       });
     }
+    describe("copy does not change the original (aicshud/WHEEL#1078)", ()=>{
+      it("should keep all links of the original components", async ()=>{
+        const dirs = [[wf0.name], [wf0.name, task0.name], [wf0.name, task1.name], [wf0.name, wf2.name], [wf0.name, wf2.name, task3.name]];
+        const before = await Promise.all(dirs.map((dir)=>{
+          return readJson(...dir);
+        }));
+        await pasteComponent(projectRootDir, { type: "copy", ID: wf0.ID }, rootWF.ID, { x: 200, y: 200 });
+        const after = await Promise.all(dirs.map((dir)=>{
+          return readJson(...dir);
+        }));
+        expect(after).to.deep.equal(before);
+      });
+    });
   });
 });
