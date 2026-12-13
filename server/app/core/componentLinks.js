@@ -532,6 +532,74 @@ export async function removeAllLinkFromComponent(projectRootDir, ID) {
   }
 };
 
+/**
+ * remove the file links that can be followed from the given component to its descendants
+ * (inputFiles[].forwardTo) and from its descendants to it (outputFiles[].origin), down to the leaf.
+ * links that are closed among the descendants are kept. used when a component is pasted.
+ * @param {string} projectRootDir - project's root path
+ * @param {object} componentJson - component JSON of the pasted component. it is modified but not written
+ * @returns {Promise} - resolved after the descendants' component JSON files are written
+ */
+export async function removeFileLinksToDescendants(projectRootDir, componentJson) {
+  const descendants = new Map();
+  const getDescendant = async (ID)=>{
+    if (!descendants.has(ID)) {
+      //a component that is not in this project any more is skipped (aicshud/WHEEL#1050)
+      const componentDir = await _internal.getComponentDir(projectRootDir, ID, true);
+      descendants.set(ID, componentDir === null ? null : await _internal.readComponentJson(componentDir));
+    }
+    return descendants.get(ID);
+  };
+  const removeForwardTo = async (parent, parentInputFile)=>{
+    const forwardTo = Array.isArray(parentInputFile.forwardTo) ? parentInputFile.forwardTo : [];
+    parentInputFile.forwardTo = [];
+
+    for (const { dstNode, dstName } of forwardTo) {
+      const child = await getDescendant(dstNode);
+      const childInputFile = child?.inputFiles?.find((e)=>{
+        return e.name === dstName;
+      });
+      if (!childInputFile) {
+        continue;
+      }
+      childInputFile.src = childInputFile.src.filter((e)=>{
+        return !(e.srcNode === parent.ID && e.srcName === parentInputFile.name);
+      });
+      await removeForwardTo(child, childInputFile);
+    }
+  };
+  const removeOrigin = async (parent, parentOutputFile)=>{
+    const origin = Array.isArray(parentOutputFile.origin) ? parentOutputFile.origin : [];
+    parentOutputFile.origin = [];
+
+    for (const { srcNode, srcName } of origin) {
+      const child = await getDescendant(srcNode);
+      const childOutputFile = child?.outputFiles?.find((e)=>{
+        return e.name === srcName;
+      });
+      if (!childOutputFile) {
+        continue;
+      }
+      childOutputFile.dst = childOutputFile.dst.filter((e)=>{
+        return !(e.dstNode === parent.ID && e.dstName === parentOutputFile.name);
+      });
+      await removeOrigin(child, childOutputFile);
+    }
+  };
+  for (const inputFile of componentJson.inputFiles || []) {
+    await removeForwardTo(componentJson, inputFile);
+  }
+  for (const outputFile of componentJson.outputFiles || []) {
+    await removeOrigin(componentJson, outputFile);
+  }
+  for (const [ID, json] of descendants) {
+    if (json !== null) {
+      await _internal.writeComponentJsonByID(projectRootDir, ID, json);
+    }
+  }
+}
+_internal.removeFileLinksToDescendants = removeFileLinksToDescendants;
+
 //Add helper functions to _internal for testing
 _internal.addFileLinkBetweenSiblings = addFileLinkBetweenSiblings;
 _internal.removeFileLinkBetweenSiblings = removeFileLinkBetweenSiblings;

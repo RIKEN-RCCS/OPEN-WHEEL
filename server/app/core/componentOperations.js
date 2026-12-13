@@ -15,7 +15,7 @@ import { gitAdd, gitRm } from "./gitOperator2.js";
 import { componentFactory, getComponentDefaultName } from "./workflowComponent.js";
 import { getComponentDir, writeComponentJson, readComponentJson, readComponentJsonByID, writeComponentJsonByID } from "./componentJsonIO.js";
 import { updateComponentPath, removeComponentPath } from "./componentPathOperations.js";
-import { removeAllLinkFromComponent } from "./componentLinks.js";
+import { removeAllLinkFromComponent, removeFileLinksToDescendants } from "./componentLinks.js";
 import { setUploadOndemandOutputFile } from "./componentFiles.js";
 import { getAllComponentIDs } from "./projectJsonFileOperator.js";
 import { isParent } from "./componentUtility.js";
@@ -41,6 +41,7 @@ const _internal = {
   removeComponentPath,
   getComponentDir,
   removeAllLinkFromComponent,
+  removeFileLinksToDescendants,
   setUploadOndemandOutputFile,
   getAllComponentIDs,
   isParent,
@@ -543,16 +544,33 @@ export async function pasteComponent(projectRootDir, copyInfo, targetParentID, p
     await _internal.writeComponentJson(projectRootDir, targetDir, movedJson);
   }
 
+  //remove the pasted component from the components it was linked to
+  const pastedID = (await _internal.readComponentJson(targetDir)).ID;
+  await _internal.removeAllLinkFromComponent(projectRootDir, pastedID);
+
   //Update parent reference and remove links
+  //the links that the pasted component has directly and the file links between it and
+  //its descendants are removed. the links closed among the descendants are kept
   const finalJson = await _internal.readComponentJson(targetDir);
   finalJson.parent = targetParentID;
+  finalJson.previous = [];
+  finalJson.next = [];
+  if (Array.isArray(finalJson.else)) {
+    finalJson.else = [];
+  }
+  for (const inputFile of finalJson.inputFiles || []) {
+    inputFile.src = [];
+  }
+  for (const outputFile of finalJson.outputFiles || []) {
+    outputFile.dst = [];
+  }
+  await _internal.removeFileLinksToDescendants(projectRootDir, finalJson);
 
   //Set position if provided
   if (pos && typeof pos.x === "number" && typeof pos.y === "number") {
     finalJson.pos = { x: pos.x, y: pos.y };
   }
 
-  await _internal.removeAllLinkFromComponent(projectRootDir, finalJson.ID);
   await _internal.writeComponentJson(projectRootDir, targetDir, finalJson);
   return finalJson;
 }
