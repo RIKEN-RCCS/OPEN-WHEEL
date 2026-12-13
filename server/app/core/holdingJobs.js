@@ -22,6 +22,8 @@ import { decideTaskState } from "./executerManager.js";
 import { setTaskState, createStatusFile } from "./execUtils.js";
 import { getProjectState, setProjectState } from "./projectJsonFileOperator.js";
 import { eventEmitters } from "./global.js";
+import { getChildren } from "./workflowUtil.js";
+import { readComponentJson, writeComponentJson } from "./componentJsonIO.js";
 import { getDateString } from "../lib/utility.js";
 import { getLogger } from "../logSettings.js";
 
@@ -42,25 +44,68 @@ export const _internal = {
   getProjectState,
   setProjectState,
   eventEmitters,
+  getChildren,
+  readComponentJson,
+  writeComponentJson,
   getLogger,
   //projectRootDir -> { canceled, tasks }
   resuming: new Map()
 };
 
 /**
- * decide the project state after holding, by the same rule as Dispatcher._getState().
- * the server restart stopped the project from outside, so it is "stopped" unless any job is
- * unknown or failed
- * @param {string[]} states - states of the tasks whose jobs were monitored
- * @returns {string} - project state
+ * check if all the components under the directory are finished. disabled components are not
+ * counted. a workflow whose children are all finished is set to finished (its dispatcher was
+ * stopped by the server restart). the other containers (for, while, foreach, PS, stepjob) have
+ * their own end process, so they are finished only if they themselves are
+ * @param {string} projectRootDir - project's root path
+ * @param {string} dir - directory of the parent component
+ * @returns {Promise<boolean>} -
  */
-function getStateAfterHolding(states) {
+async function areAllFinished(projectRootDir, dir) {
+  const children = await _internal.getChildren(projectRootDir, dir, true);
+  let allFinished = true;
+  for (const child of children) {
+    if (child.disable) {
+      continue;
+    }
+    if (child.type !== "workflow") {
+      allFinished = allFinished && child.state === "finished";
+      continue;
+    }
+    const childDir = path.resolve(dir, child.name);
+    if (await areAllFinished(projectRootDir, childDir)) {
+      if (child.state !== "finished") {
+        child.state = "finished";
+        await _internal.writeComponentJson(projectRootDir, childDir, child, true);
+      }
+    } else {
+      allFinished = false;
+    }
+  }
+  return allFinished;
+}
+
+/**
+ * decide the project state after holding, by the same rule as Dispatcher._getState():
+ * unknown if any job is unknown, failed if any job failed (a task stuck at "stage-out" is
+ * counted as failed as in Dispatcher), finished if all the components are finished, and
+ * stopped otherwise (the rest of the project is not run yet)
+ * @param {string} projectRootDir - project's root path
+ * @param {string[]} states - states of the tasks whose jobs were monitored
+ * @returns {Promise<string>} - project state
+ */
+async function getStateAfterHolding(projectRootDir, states) {
   if (states.includes("unknown")) {
     return "unknown";
   }
-  //a task stuck at "stage-out" is counted as failed as in Dispatcher
   if (states.includes("failed") || states.includes("stage-out")) {
     return "failed";
+  }
+  if (await areAllFinished(projectRootDir, projectRootDir)) {
+    const rootWF = await _internal.readComponentJson(projectRootDir);
+    rootWF.state = "finished";
+    await _internal.writeComponentJson(projectRootDir, projectRootDir, rootWF, true);
+    return "finished";
   }
   return "stopped";
 }
@@ -202,7 +247,7 @@ export async function resumeHoldingJobs(projectRootDir, clientID) {
       return null;
     }
     await removeJobManagerFiles(projectRootDir);
-    const state = getStateAfterHolding(states);
+    const state = await getStateAfterHolding(projectRootDir, states);
     const projectJson = await _internal.setProjectState(projectRootDir, state);
     const ee = _internal.eventEmitters.get(projectRootDir);
     if (projectJson && ee) {
