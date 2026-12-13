@@ -637,6 +637,8 @@ commit-back していたが、並行して出している複数の PR が `versi
 | ソースから直接 `npm start`（ビルドなし） | 誰も書かない（プレースホルダのまま） | `not defined - this is a development build` |
 | `compose.dev.yml` での開発 | 上記と同じ（`server/app` を bind mount するため、イメージに焼き込まれた値は隠れる） | `not defined - this is a development build` |
 
+`YYYY-MMDD-HHMMSS` は **UTC** の時刻である。`build_and_deploy.yml` がジョブの最初に GitHub Actions のランナー（タイムゾーンは UTC）で `date` を実行した時刻で、JST で表示したコミットの時刻より 9 時間ずれて見える。版の時刻は、そのリリースに含まれる最新のコミットより必ず後になる（`aicshud/WHEEL#1012`）。
+
 `server/app/db/version.json` は手で書き換えない。中身はビルド処理が焼き込む
 ものであり、リポジトリ上の値は「ビルドされていない」ことを示すプレースホルダ
 として固定してある。
