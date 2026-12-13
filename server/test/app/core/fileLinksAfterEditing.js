@@ -285,6 +285,72 @@ describe("file links after editing", function () {
         });
       });
     }
+    //file links shared by the components reached from the pasted component and by the ones
+    //closed in it are decided by the name of the file: only the files from the pasted component
+    //are removed (by the spec)
+    describe("links shared with the components closed in the pasted component", ()=>{
+      let wf4;
+      let task5;
+      beforeEach(async ()=>{
+        //wf0 > wf4 > task5
+        //wf0.in.txt, task0.out.txt -> wf4.x -> task5.x                    (shared input)
+        //wf0.in.txt, wf0.in4.txt -> wf4.y -> task5.y                      (from wf0 only)
+        //task5.z -> wf4.z -> wf0.out.txt, task1.in2.txt                   (shared output)
+        await addInputFile(projectRootDir, wf0.ID, "in4.txt");
+        await addInputFile(projectRootDir, task1.ID, "in2.txt");
+        wf4 = await createNewComponent(projectRootDir, path.resolve(projectRootDir, wf0.name), "workflow", { x: 10, y: 300 });
+        task5 = await createNewComponent(projectRootDir, path.resolve(projectRootDir, wf0.name, wf4.name), "task", { x: 10, y: 10 });
+
+        for (const component of [wf4, task5]) {
+          await addInputFile(projectRootDir, component.ID, "x");
+          await addInputFile(projectRootDir, component.ID, "y");
+          await addOutputFile(projectRootDir, component.ID, "z");
+        }
+        await addFileLink(projectRootDir, wf0.ID, "in.txt", wf4.ID, "x");
+        await addFileLink(projectRootDir, task0.ID, "out.txt", wf4.ID, "x");
+        await addFileLink(projectRootDir, wf4.ID, "x", task5.ID, "x");
+        await addFileLink(projectRootDir, wf0.ID, "in.txt", wf4.ID, "y");
+        await addFileLink(projectRootDir, wf0.ID, "in4.txt", wf4.ID, "y");
+        await addFileLink(projectRootDir, wf4.ID, "y", task5.ID, "y");
+        await addFileLink(projectRootDir, task5.ID, "z", wf4.ID, "z");
+        await addFileLink(projectRootDir, wf4.ID, "z", wf0.ID, "out.txt");
+        await addFileLink(projectRootDir, wf4.ID, "z", task1.ID, "in2.txt");
+      });
+
+      for (const [type, issue] of TYPES) {
+        describe(`${type} (aicshud/WHEEL#${issue})`, ()=>{
+          let dir;
+          beforeEach(async ()=>{
+            const target = type === "cut" ? wf1 : rootWF;
+            const pasted = await pasteComponent(projectRootDir, { type, ID: wf0.ID }, target.ID, { x: 200, y: 200 });
+            dir = type === "cut" ? [wf1.name, pasted.name] : [pasted.name];
+          });
+          it("should keep the forward of an input file that still has a source in the pasted component", async ()=>{
+            const task0Json = await readJson(...dir, task0.name);
+            const wf4Json = await readJson(...dir, wf4.name);
+            const task5Json = await readJson(...dir, wf4.name, task5.name);
+            expect(wf4Json.inputFiles[0].src).to.deep.equal([{ srcNode: task0Json.ID, srcName: "out.txt" }]);
+            expect(wf4Json.inputFiles[0].forwardTo).to.deep.equal([{ dstNode: task5Json.ID, dstName: "x" }]);
+            expect(task5Json.inputFiles[0].src).to.deep.equal([{ srcNode: wf4Json.ID, srcName: "x" }]);
+          });
+          it("should remove the forward of an input file whose sources were all from the pasted component", async ()=>{
+            const wf4Json = await readJson(...dir, wf4.name);
+            const task5Json = await readJson(...dir, wf4.name, task5.name);
+            expect(wf4Json.inputFiles[1].src).to.deep.equal([]);
+            expect(wf4Json.inputFiles[1].forwardTo || []).to.deep.equal([]);
+            expect(task5Json.inputFiles[1].src).to.deep.equal([]);
+          });
+          it("should keep the origin of an output file that still has a destination in the pasted component", async ()=>{
+            const task1Json = await readJson(...dir, task1.name);
+            const wf4Json = await readJson(...dir, wf4.name);
+            const task5Json = await readJson(...dir, wf4.name, task5.name);
+            expect(wf4Json.outputFiles[0].dst).to.deep.equal([{ dstNode: task1Json.ID, dstName: "in2.txt", forceCopy: false }]);
+            expect(wf4Json.outputFiles[0].origin).to.deep.equal([{ srcNode: task5Json.ID, srcName: "z" }]);
+            expect(task5Json.outputFiles[0].dst).to.deep.equal([{ dstNode: wf4Json.ID, dstName: "z", forceCopy: false }]);
+          });
+        });
+      }
+    });
     describe("copy does not change the original (aicshud/WHEEL#1078)", ()=>{
       it("should keep all links of the original components", async ()=>{
         const dirs = [[wf0.name], [wf0.name, task0.name], [wf0.name, task1.name], [wf0.name, wf2.name], [wf0.name, wf2.name, task3.name]];
