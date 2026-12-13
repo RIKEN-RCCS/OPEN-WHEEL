@@ -167,7 +167,7 @@ You can also right-click a component to access copy and cut operations from the 
 Links of the pasted component are handled as follows (for both copy and cut).
 
 - All links and file links that the pasted component has directly are removed
-- File links that pass files between the pasted component and its lower components are also removed. If a lower component passes the files on to its own lower components, they are followed and removed down to the lowest component
+- File links that pass files between the pasted component and its lower components are also removed. If a lower component passes the files on to its own lower components, they are followed and removed down to the lowest component. However, if an input file (output file) of a component on the way also passes files with another component inside the pasted component, the file links beyond that input file (output file) are kept
 - Links and file links closed inside the pasted component are kept
 
 #### Zoom Feature

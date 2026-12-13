@@ -535,7 +535,10 @@ export async function removeAllLinkFromComponent(projectRootDir, ID) {
 /**
  * remove the file links that can be followed from the given component to its descendants
  * (inputFiles[].forwardTo) and from its descendants to it (outputFiles[].origin), down to the leaf.
- * links that are closed among the descendants are kept. used when a component is pasted.
+ * links that are closed among the descendants are kept. a forward (origin) of a descendant is
+ * followed only when the file has no source (destination) left, because it is shared by all
+ * sources (destinations) of the file. the descendants' JSON is read once and the changes are
+ * accumulated in memory, so the decision sees the sources already removed. used when a component is pasted.
  * @param {string} projectRootDir - project's root path
  * @param {object} componentJson - component JSON of the pasted component. it is modified but not written
  * @returns {Promise} - resolved after the descendants' component JSON files are written
@@ -565,7 +568,10 @@ export async function removeFileLinksToDescendants(projectRootDir, componentJson
       childInputFile.src = childInputFile.src.filter((e)=>{
         return !(e.srcNode === parent.ID && e.srcName === parentInputFile.name);
       });
-      await removeForwardTo(child, childInputFile);
+      //the forward is shared by all sources of the file. keep it while another source is left
+      if (childInputFile.src.length === 0) {
+        await removeForwardTo(child, childInputFile);
+      }
     }
   };
   const removeOrigin = async (parent, parentOutputFile)=>{
@@ -583,7 +589,10 @@ export async function removeFileLinksToDescendants(projectRootDir, componentJson
       childOutputFile.dst = childOutputFile.dst.filter((e)=>{
         return !(e.dstNode === parent.ID && e.dstName === parentOutputFile.name);
       });
-      await removeOrigin(child, childOutputFile);
+      //the origin is shared by all destinations of the file. keep it while another destination is left
+      if (childOutputFile.dst.length === 0) {
+        await removeOrigin(child, childOutputFile);
+      }
     }
   };
   for (const inputFile of componentJson.inputFiles || []) {
