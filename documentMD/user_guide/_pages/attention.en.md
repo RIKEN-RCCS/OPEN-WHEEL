@@ -54,7 +54,7 @@ The deleted project is deleted from the project list, but the actual data is not
 If a project contains a task that submits a job, the state of the project may be in the holding or unknown state.
 The holding state is transitioned when the WHEEL process has terminated before confirming that the job has been submitted and terminated.
 In this state, the execution of the project is paused, but only the jobs that were submitted before the process ended are checked, from when the project is opened.
-The status changes to stopped, failed or unknown when all jobs have been checked (see "About holding" in the graph view of the workflow screen).
+The status changes to stopped, finished, failed or unknown when all jobs have been checked (see "About holding" in the graph view of the workflow screen).
 
 The unknown state means that the state of the project cannot be determined.
 If you are transitioning from the holding state described above, check the state of the individual components to make sure that all tasks have been completed.
