@@ -164,6 +164,12 @@ Copied or cut components are displayed with a red border. Cut components are dis
 
 You can also right-click a component to access copy and cut operations from the context menu.
 
+Links of the pasted component are handled as follows (for both copy and cut).
+
+- All links and file links that the pasted component has directly are removed
+- File links that pass files between the pasted component and its lower components are also removed. If a lower component passes the files on to its own lower components, they are followed and removed down to the lowest component
+- Links and file links closed inside the pasted component are kept
+
 #### Zoom Feature
 You can adjust the.
 - __ペースト__: 事前にコピーまたはカットしたコンポーネントをカーソル位置にペーストします（コンポーネントがコピー/カットされている場合のみ表示）
