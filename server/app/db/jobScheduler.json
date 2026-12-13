@@ -30,6 +30,7 @@
     "reRunning": "^{{ JOBID }},(?:CONFIGURING|COMPLETING|PENDING|REVOKED|RUNNING|SPECIAL_EXIT|SUSPENDED)",
     "reReturnCode": "{{ JOBID }},\\S+,(\\d+):\\d+$",
     "reJobStatusCode": "{{ JOBID }},(\\S+),\\d+:\\d+$",
+    "acceptableJobStatus": ["COMPLETED"],
     "reExceededLimitError": "job submit limit"
   },
   "Fugaku": {

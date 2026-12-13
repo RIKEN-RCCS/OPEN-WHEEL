@@ -586,6 +586,14 @@ describe("UT for executerManager class", function () {
     afterEach(()=>{
       sinon.restore();
     });
+    //aicshud/WHEEL#1042: execution interval of the remote host setting
+    it("should wait execInterval of the host setting between the executions (aicshud/WHEEL#1042)", function () {
+      expect(new LocalTaskExecuter({ host: "localhost", execInterval: 3 }, false).batch.interval).to.equal(3000);
+      expect(new LocalTaskExecuter({ host: "localhost", execInterval: 0 }, false).batch.interval).to.equal(0);
+      //default: 1 second for tasks, 5 seconds for jobs
+      expect(new LocalTaskExecuter(null, false).batch.interval).to.equal(1000);
+      expect(new LocalTaskExecuter({ host: "localhost" }, true).batch.interval).to.equal(5000);
+    });
     it("should create a LocalTaskExecuter for a local task", function () {
       const task = { projectRootDir: "/test/project", remotehostID: "localhost", useJobScheduler: false };
       const hostinfo = null;
@@ -769,6 +777,38 @@ describe("UT for executerManager class", function () {
 
       expect(execStub).to.have.been.calledOnce;
       expect(task.state).to.equal("failed");
+    });
+    //aicshud/WHEEL#1037: needsRetry is called also by simple-batch-system with the rejected task
+    //object as the second argument, which was used as the return value of the script
+    it("should pass the return value of the script to retryCondition on every evaluation (aicshud/WHEEL#1037)", async function () {
+      sinon.stub(LocalTaskExecuter.prototype, "exec").resolves(10);
+      //true for the first evaluation (exec wrapper) to let SBS ask for retry, then give up
+      const evalStub = sinon.stub(_internal, "evalCondition").resolves(false);
+      evalStub.onFirstCall().resolves(true);
+      const task = createTask({ retry: 3, retryCondition: "wheelTaskRT === '10'" });
+
+      await expect(registerFast(task)).to.be.rejected;
+
+      //needsRetry is evaluated both in exec wrapper and in SBS's retry determiner
+      expect(evalStub.callCount).to.be.at.least(2);
+
+      for (const call of evalStub.getCalls()) {
+        const env = call.args[3];
+
+        expect(env.WHEEL_TASK_RT, "WHEEL_TASK_RT").to.equal(10);
+        expect(env.wheelTaskRT, "wheelTaskRT").to.equal(10);
+      }
+    });
+    it("should retry when retryCondition which depends on the return value of the script is true (aicshud/WHEEL#1037)", async function () {
+      const execStub = sinon.stub(LocalTaskExecuter.prototype, "exec");
+      execStub.onFirstCall().resolves(10);
+      execStub.onSecondCall().resolves(0);
+      const task = createTask({ retry: 3, retryCondition: "wheelTaskRT == 10" });
+
+      await registerFast(task);
+
+      expect(execStub).to.have.been.calledTwice;
+      expect(task.state).to.equal("finished");
     });
   });
   describe("StepjobTaskExecuter (issue #764)", function () {

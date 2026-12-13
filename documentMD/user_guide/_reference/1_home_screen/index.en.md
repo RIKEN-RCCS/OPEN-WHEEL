@@ -76,6 +76,7 @@ To delete a project:
 1. In the Project List area, click to select the check box to the left of the project name that you want to delete.
 1. Click the __REMOVE__ button to delete the selected project.  
    If you click the __REMOVE FROM LIST__ button instead, the project will be removed from the project list area, but the actual file of the project can remain on the server side.
+   A running project (`running`, `preparing`) can not be removed. Stop it on the workflow screen first. If a running project is selected, none of the selected projects is removed and a message is shown.
 
 ## Mass Delete Multiple Projects
 Enabling the __BATCH MODE__ switch allows you to select multiple projects.

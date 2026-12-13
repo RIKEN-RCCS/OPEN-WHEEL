@@ -266,6 +266,42 @@ describe("project Controller handler UT", function () {
     });
   });
 
+  describe("aicshud/WHEEL#1044 - a task in the unknown state stops the project", ()=>{
+    let task0;
+    beforeEach(async ()=>{
+      task0 = await createNewComponent(projectRootDir, projectRootDir, "task", { x: 10, y: 10 });
+      await updateComponentProperty(projectRootDir, task0.ID, "script", scriptName);
+      await fs.outputFile(path.join(projectRootDir, task0.name, scriptName), `${scriptHeader}\nsleep 10\n`);
+    });
+
+    it("should stop the rest of the project as for a failed task", async ()=>{
+      //a task becomes unknown when its job state can not be checked. Report the running task as
+      //unknown, as executerManager does, through the event emitter of the run
+      const reported = new Promise((resolve)=>{
+        const timer = setInterval(()=>{
+          const ee = eventEmitters.get(projectRootDir);
+          if (!ee) {
+            return;
+          }
+          clearInterval(timer);
+          ee.once("taskDispatched", (task)=>{
+            ee.emit("taskStateChanged", { ...task, state: "unknown", ignoreFailure: false });
+            resolve();
+          });
+        }, 10);
+      });
+      const start = Date.now();
+      await new Promise((resolve)=>{
+        _internal.onRunProject("test-client-id", projectRootDir, resolve);
+      });
+      await reported;
+      await drainProjectDispatch(projectRootDir, 20000);
+      expect(await getProjectState(projectRootDir)).to.equal("unknown");
+      //the project is stopped without waiting for the end of the task
+      expect(Date.now() - start).to.be.below(9000);
+    });
+  });
+
   describe("[reproduction] running a project with an invalid component is rejected before it starts", ()=>{
     it("should not run the project and should ack with the validation error report, not a boolean", async ()=>{
       const hpciss = await createNewComponent(projectRootDir, projectRootDir, "hpciss", { x: 10, y: 10 });

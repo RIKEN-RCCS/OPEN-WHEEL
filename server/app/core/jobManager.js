@@ -224,6 +224,8 @@ export function registerJob(hostinfo, task) {
     const result = _internal.getRequest(id);
     const requestName = `${request.argument} on ${request.hostInfo.host}`;
     let statusCheckErrorCount = 0;
+    //"max number of status check error allowed" of the remote host setting (the default of remotehostJsonSchema)
+    const maxStatusCheckError = Number.isFinite(hostinfo.maxStatusCheckError) ? hostinfo.maxStatusCheckError : 10;
     result.event.on("checked", (request)=>{
       _internal.getLogger(task.projectRootDir).debug(`${requestName} status checked ${request.checkCount}`);
       _internal.getLogger(task.projectRootDir).trace(`${requestName} status checked output:\n ${request.lastOutput}`);
@@ -231,10 +233,10 @@ export function registerJob(hostinfo, task) {
       if (request.rt !== 0) {
         statusCheckErrorCount++;
       }
-      if (JS.maxStatusCheckError < statusCheckErrorCount) {
+      if (maxStatusCheckError < statusCheckErrorCount) {
         const err = new Error("max status check error exceeded");
         err.numStatusCheckError = statusCheckErrorCount;
-        err.maxStatusCheckError = JS.maxStatusCheckError;
+        err.maxStatusCheckError = maxStatusCheckError;
         _internal.delRequest(id);
         delete task.jobManagerCancel;
         delete task.jobManagerRequestId;

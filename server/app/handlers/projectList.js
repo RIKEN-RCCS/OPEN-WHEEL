@@ -5,12 +5,16 @@
  */
 import path from "path";
 import fs from "fs-extra";
-import { getLogger } from "../logSettings.js";
+import { getLogger, notifyUser } from "../logSettings.js";
 import { projectList, projectJsonFilename } from "../db/db.js";
 import { readJsonGreedy } from "../core/fileUtils.js";
 import { addProject, renameProject } from "../core/projectOperations.js";
 import { removeTempd } from "../core/tempd.js";
 import { discardPendingSaves } from "./rapid.js";
+import { getProjectState } from "../core/projectJsonFileOperator.js";
+
+//states in which the project is running and must be stopped before it is removed (aicshud/WHEEL#1064)
+const runningStates = ["preparing", "running"];
 
 const getAllProject = async ()=>{
   const pj = await Promise.all(projectList.getAll().map(async (v)=>{
@@ -66,6 +70,24 @@ export const onRemoveProjectsFromList = async (socket, ids, cb)=>{
   await projectListAdaptor(socket, cb, projectList.removeMany.bind(projectList, ids));
 };
 export const onRemoveProjects = async (socket, ids, cb)=>{
+  //nothing is removed if any of them is running
+  const running = [];
+  for (const id of ids) {
+    const target = projectList.get(id);
+    try {
+      if (target && runningStates.includes(await getProjectState(target.path))) {
+        running.push(target.path);
+      }
+    } catch (e) {
+      //a project which can not be read is not running
+      getLogger().debug("read project state failed", target?.path, e);
+    }
+  }
+  if (running.length > 0) {
+    notifyUser(null, `running project can not be removed. stop it first: ${running.join(", ")}`);
+    await sendProjectListIfExists(socket, ()=>{});
+    return cb(false);
+  }
   await projectListAdaptor(socket, cb, async ()=>{
     await Promise.all(
       ids.map((id)=>{

@@ -240,7 +240,8 @@ class Executer {
     this.hostinfo = hostinfo;
     const maxNumJob = getMaxNumJob(hostinfo);
     const hostname = hostinfo != null ? hostinfo.host : null;
-    const execInterval = isJob ? 5 : 1;
+    //execution interval of the remote host setting; 5 seconds for jobs and 1 second for tasks by default
+    const execInterval = Number.isFinite(hostinfo?.execInterval) ? hostinfo.execInterval : (isJob ? 5 : 1);
     this.batch = new SBS({
       exec: async (task)=>{
         task.startTime = getDateString(true, true);
@@ -311,7 +312,11 @@ class Executer {
       retry: false
     };
 
-    job.retry = needsRetry.bind(null, task);
+    //simple-batch-system calls retry() with the rejected value (the task object itself), which must
+    //not be taken as the return value of the checker (aicshud/WHEEL#1037)
+    job.retry = ()=>{
+      return needsRetry(task);
+    };
     task.sbsID = this.batch.qsub(job);
     if (task.sbsID !== null) {
       await setTaskState(task, "waiting");

@@ -10,7 +10,7 @@ import { removeSsh } from "./sshManager.js";
 import { removeExecuters } from "./executerManager.js";
 import { removeTransferrers } from "./transferManager.js";
 import { runDeferredCleanups } from "./transferrer.js";
-import { defaultCleanupRemoteRoot, projectJsonFilename, componentJsonFilename } from "../db/db.js";
+import { projectJsonFilename, componentJsonFilename } from "../db/db.js";
 import { setProjectState } from "../core/projectJsonFileOperator.js";
 import { writeComponentJson } from "./componentJsonIO.js";
 import Dispatcher from "./dispatcher.js";
@@ -134,9 +134,10 @@ async function runProject(projectRootDir) {
     getDateString(),
     projectJson.componentPath,
     rootWF.env);
-  if (rootWF.cleanupFlag === "2") {
-    rootDispatcher.doCleanup = defaultCleanupRemoteRoot;
-  }
+  //the root workflow has no parent. "same as parent" (cleanupFlag 2) on it works as "keep files"
+  //(documentMD/user_guide/_reference/4_component/01_Task.md). defaultCleanupRemoteRoot is the
+  //cleanupFlag given to the root workflow of a new project (projectOperations.js)
+  rootDispatcher.doCleanup = false;
   _internal.rootDispatchers.set(projectRootDir, rootDispatcher);
 
   await updateProjectState(projectRootDir, "running", projectJson);

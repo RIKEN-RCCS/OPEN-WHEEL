@@ -95,6 +95,12 @@ A string is a regular expression used to obtain the status code returned by the 
 Treats the only captured value in this regular expression as a status code. 
 However, if the specified string does not qualify as a regular expression or contains no captures, treat it as "status code =-2". (This fact is also output to the log.)
 
+#### acceptableJobStatus
+An array of the status codes (the values obtained via reJobStatus / reJobStatusCode) which mean that the job finished normally.
+If the status code is not in this array, the job is regarded as failed even if the return value of the job script is 0.
+If it is not specified, only 0 is regarded as normal.
+Specify it for a job scheduler whose status code is not a number (e.g. `["COMPLETED"]` for the State returned by sacct of SLURM).
+
 #### del
 A string specifying the command used to delete the job, including options.
 It is called with jobID as the argument of the command specified here.

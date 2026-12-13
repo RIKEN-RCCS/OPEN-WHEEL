@@ -15,7 +15,7 @@ import { gitAdd, gitRm } from "./gitOperator2.js";
 import { componentFactory, getComponentDefaultName } from "./workflowComponent.js";
 import { getComponentDir, writeComponentJson, readComponentJson, readComponentJsonByID, writeComponentJsonByID } from "./componentJsonIO.js";
 import { updateComponentPath, removeComponentPath } from "./componentPathOperations.js";
-import { removeAllLinkFromComponent } from "./componentLinks.js";
+import { removeAllLinkFromComponent, removeFileLinksToDescendants } from "./componentLinks.js";
 import { setUploadOndemandOutputFile } from "./componentFiles.js";
 import { getAllComponentIDs } from "./projectJsonFileOperator.js";
 import { isParent } from "./componentUtility.js";
@@ -41,6 +41,7 @@ const _internal = {
   removeComponentPath,
   getComponentDir,
   removeAllLinkFromComponent,
+  removeFileLinksToDescendants,
   setUploadOndemandOutputFile,
   getAllComponentIDs,
   isParent,
@@ -543,16 +544,33 @@ export async function pasteComponent(projectRootDir, copyInfo, targetParentID, p
     await _internal.writeComponentJson(projectRootDir, targetDir, movedJson);
   }
 
+  //remove the pasted component from the components it was linked to
+  const pastedID = (await _internal.readComponentJson(targetDir)).ID;
+  await _internal.removeAllLinkFromComponent(projectRootDir, pastedID);
+
   //Update parent reference and remove links
+  //the links that the pasted component has directly and the file links between it and
+  //its descendants are removed. the links closed among the descendants are kept
   const finalJson = await _internal.readComponentJson(targetDir);
   finalJson.parent = targetParentID;
+  finalJson.previous = [];
+  finalJson.next = [];
+  if (Array.isArray(finalJson.else)) {
+    finalJson.else = [];
+  }
+  for (const inputFile of finalJson.inputFiles || []) {
+    inputFile.src = [];
+  }
+  for (const outputFile of finalJson.outputFiles || []) {
+    outputFile.dst = [];
+  }
+  await _internal.removeFileLinksToDescendants(projectRootDir, finalJson);
 
   //Set position if provided
   if (pos && typeof pos.x === "number" && typeof pos.y === "number") {
     finalJson.pos = { x: pos.x, y: pos.y };
   }
 
-  await _internal.removeAllLinkFromComponent(projectRootDir, finalJson.ID);
   await _internal.writeComponentJson(projectRootDir, targetDir, finalJson);
   return finalJson;
 }
@@ -575,53 +593,63 @@ async function regenerateComponentIDs(projectRootDir, componentDir, newParentID)
     absolute: true
   });
 
-  //First pass: generate new IDs and remove links
+  //First pass: generate new IDs
+  const componentJsons = new Map();
   for (const componentFile of componentFiles) {
     const componentJson = await _internal.readJsonGreedy(componentFile);
-    const oldID = componentJson.ID;
-    const newID = uuidv1();
+    idMap.set(componentJson.ID, uuidv1());
+    componentJsons.set(componentFile, componentJson);
+  }
 
-    idMap.set(oldID, newID);
-
-    //Update ID
-    componentJson.ID = newID;
-
-    //Remove all links and file links
-    componentJson.previous = [];
-    componentJson.next = [];
+  //Second pass: replace IDs. links closed in the copied tree are kept with the new IDs,
+  //links to the components outside the copied tree are removed
+  const replaceIDs = (IDs)=>{
+    return Array.isArray(IDs)
+      ? IDs.filter((ID)=>{
+          return idMap.has(ID);
+        }).map((ID)=>{
+          return idMap.get(ID);
+        })
+      : IDs;
+  };
+  const replaceIDsInFileLinks = (fileLinks, key)=>{
+    return Array.isArray(fileLinks)
+      ? fileLinks.filter((e)=>{
+          return idMap.has(e[key]);
+        }).map((e)=>{
+          return { ...e, [key]: idMap.get(e[key]) };
+        })
+      : fileLinks;
+  };
+  for (const [componentFile, componentJson] of componentJsons) {
+    componentJson.ID = idMap.get(componentJson.ID);
+    componentJson.previous = replaceIDs(componentJson.previous);
+    componentJson.next = replaceIDs(componentJson.next);
     if (componentJson.else) {
-      componentJson.else = [];
+      componentJson.else = replaceIDs(componentJson.else);
     }
-
-    //Clear file links
-    if (componentJson.inputFiles) {
-      componentJson.inputFiles.forEach((inputFile)=>{
-        inputFile.src = [];
-      });
+    for (const inputFile of componentJson.inputFiles || []) {
+      inputFile.src = replaceIDsInFileLinks(inputFile.src, "srcNode");
+      if (inputFile.forwardTo) {
+        inputFile.forwardTo = replaceIDsInFileLinks(inputFile.forwardTo, "dstNode");
+      }
     }
-    if (componentJson.outputFiles) {
-      componentJson.outputFiles.forEach((outputFile)=>{
-        outputFile.dst = [];
-      });
+    for (const outputFile of componentJson.outputFiles || []) {
+      outputFile.dst = replaceIDsInFileLinks(outputFile.dst, "dstNode");
+      if (outputFile.origin) {
+        outputFile.origin = replaceIDsInFileLinks(outputFile.origin, "srcNode");
+      }
     }
 
     //Update parent for root component of copied tree
     const relPath = path.relative(componentDir, path.dirname(componentFile));
     if (relPath === "") {
       componentJson.parent = newParentID;
+    } else if (componentJson.parent && idMap.has(componentJson.parent)) {
+      componentJson.parent = idMap.get(componentJson.parent);
     }
 
     await _internal.writeJsonWrapper(componentFile, componentJson);
-  }
-
-  //Second pass: update child component parent references
-  for (const componentFile of componentFiles) {
-    const componentJson = await _internal.readJsonGreedy(componentFile);
-
-    if (componentJson.parent && idMap.has(componentJson.parent)) {
-      componentJson.parent = idMap.get(componentJson.parent);
-      await _internal.writeJsonWrapper(componentFile, componentJson);
-    }
   }
 
   //Update component paths in projectJson

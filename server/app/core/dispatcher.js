@@ -7,9 +7,11 @@ import fs from "fs-extra";
 import path from "path";
 import { EventEmitter } from "events";
 import { glob, hasMagic } from "glob";
+import { minimatch } from "minimatch";
 import { debounce } from "perfect-debounce";
 import nunjucks from "nunjucks";
 nunjucks.configure({ autoescape: true });
+import { getLogger } from "../logSettings.js";
 import { remoteHost, componentJsonFilename, filesJsonFilename, statusFilename, rsyncExcludeOptionOfWheelSystemFiles } from "../db/db.js";
 import { getSsh, getSshHostinfo } from "./sshManager.js";
 import { exec, execStageOut } from "./executer.js";
@@ -76,7 +78,10 @@ const wheelSystemEnv = [
 const taskDB = new Map();
 //private functions
 /**
- * check if target path matches any skipCopy patterns
+ * check if target path matches any skipCopy patterns.
+ * as in .gitignore, a pattern without "/" matches a file or directory of that name at any level
+ * under baseDir (aicshud/WHEEL#1053), and a pattern with "/" is a path relative to baseDir.
+ * a directory which matches is skipped with all its contents.
  * @param {string} target - absolute path to check
  * @param {string} baseDir - base directory path
  * @param {Array<string>} skipCopyPatterns - array of glob patterns
@@ -86,16 +91,21 @@ async function shouldSkipCopy(target, baseDir, skipCopyPatterns) {
   if (!skipCopyPatterns || skipCopyPatterns.length === 0) {
     return false;
   }
-  const relativePath = path.relative(baseDir, target);
-  for (const pattern of skipCopyPatterns) {
-    if (hasMagic(pattern)) {
-      const matched = await glob(pattern, { cwd: baseDir });
-      if (matched.some((matchedPath)=>{
-        return relativePath === matchedPath || relativePath.startsWith(`${matchedPath}${path.sep}`);
-      })) {
-        return true;
+  const segments = path.relative(baseDir, target).split(path.sep);
+  for (const rawPattern of skipCopyPatterns) {
+    const pattern = rawPattern.replace(/\/+$/, "");
+    if (pattern === "") {
+      continue;
+    }
+    if (pattern.includes("/")) {
+      for (let i = 1; i <= segments.length; i++) {
+        if (minimatch(segments.slice(0, i).join("/"), pattern, { dot: true })) {
+          return true;
+        }
       }
-    } else if (relativePath === pattern || relativePath.startsWith(`${pattern}${path.sep}`)) {
+    } else if (segments.some((segment)=>{
+      return minimatch(segment, pattern, { dot: true });
+    })) {
       return true;
     }
   }
@@ -269,9 +279,10 @@ class Dispatcher extends EventEmitter {
 
   async _asyncInit() {
     this.cwfJson = await readJsonGreedy(path.resolve(this.cwfDir, componentJsonFilename));
-    //overwrite doCleanup if parent's cleanupFlag is not "2"
-    if (this.cwfJson.cleanupFlag !== "2") {
-      this.doCleanup = this.cwfJson.cleanupFlag === "0";
+    //cleanupFlag is a number (0: remove files, 1: keep files, 2: same as parent).
+    //keep the value given by the parent dispatcher if it is 2
+    if (this.cwfJson.cleanupFlag !== 2) {
+      this.doCleanup = this.cwfJson.cleanupFlag === 0;
     }
     //overwrite environment variables
     return true;
@@ -753,6 +764,8 @@ class Dispatcher extends EventEmitter {
     const childEnv = Object.assign({}, this.env, component.env);
     const child = new Dispatcher(this.projectRootDir, component.ID, childDir, this.projectStartTime,
       this.componentPath, childEnv, ancestorsType);
+    //for the child whose cleanupFlag is "same as parent"
+    child.doCleanup = this.doCleanup;
     if (needEventHandler) {
       child.on("break", async ()=>{
         logDebug(this.projectRootDir, `${this.cwfDir}/${component.name}`, "break event recieved from", child.cwfDir);
@@ -1858,6 +1871,11 @@ class Dispatcher extends EventEmitter {
                 //get files from lower level component
                 if (Object.prototype.hasOwnProperty.call(srcEntry, "origin")) {
                   for (const e of srcEntry.origin) {
+                    //projects edited before aicshud/WHEEL#1050 was fixed may still have removed components here
+                    if (typeof this.componentPath[e.srcNode] === "undefined") {
+                      getLogger(this.projectRootDir).warn(`${srcComponent.name}: ${e.srcNode} in outputFiles[].origin is not found in this project. ignored`);
+                      continue;
+                    }
                     const srcName = nunjucks.renderString(e.srcName, this.env);
                     const originalSrcRoot = this._getComponentDir(e.srcNode);
                     tmpDeliverRecipes.push({

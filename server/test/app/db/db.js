@@ -157,6 +157,20 @@ describe("loadWheelConfig", function () {
     expect(config.PBSPro.submit).to.equal("custom-qsub");
   });
 
+  //aicshud/WHEEL#1038
+  it("does not mix WHEEL_* environment variables into jobScheduler config", async function () {
+    process.env.WHEEL_ANONYMOUS_PASSWORD = "secret-password";
+    process.env.WHEEL_PORT = "39999";
+
+    const config = await loadWheelConfig("jobScheduler.json");
+
+    //every top level key of jobScheduler config must be a job scheduler definition
+    //because it is sent to the browser as is (onGetJobSchedulerList/onGetJobSchedulerLabelList)
+    expect(config).not.to.have.property("anonymousPassword");
+    expect(config).not.to.have.property("port");
+    expect(JSON.stringify(config)).not.to.include("secret-password");
+  });
+
   it("uses ~/.wheel/jobScheduler.json as defaults when no WHEEL_CONFIG_DIR is set", async function () {
     const dotWheelDir = path.join(os.homedir(), ".wheel");
     const dotWheelConfig = path.join(dotWheelDir, "jobScheduler.json");

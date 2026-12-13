@@ -34,6 +34,7 @@ For details, see [For Component Run-time Behavior](#for-component-run-time-behav
 Sets the list of files, directories, or glob patterns to exclude from the copy operation between loop iterations.
 
 Files and directories matching the specified patterns are not copied when WHEEL creates a new iteration directory from the previous one.
+A pattern without "/" (e.g. `output.dat`, `*.log`) matches a file or directory of that name at any level under the loop component, including files in its lower components. A pattern with "/" (e.g. `task0/output.dat`) is a path relative to the directory of the loop component.
 This is useful for excluding large output files or temporary files generated during previous iterations.
 
 Enter the desired pattern in the input field and click the + button to add it.

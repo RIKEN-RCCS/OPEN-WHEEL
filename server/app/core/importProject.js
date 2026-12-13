@@ -167,6 +167,9 @@ export async function importProjectFromGitRepository(clientID, URL, parentDir) {
     await ensureProjectRootDir(projectRootDir);
     await checkAndFixProject(src, clientID);
     await gitClone(projectRootDir, 1, src);
+    //the same as importProject: origin is the temporary clone, which is removed below
+    await gitRemoveOrigin(projectRootDir);
+    await gitSetup(projectRootDir, "wheel", "wheel@example.com");
     _internal.projectList.unshift({ path: projectRootDir });
   } finally {
     await fs.remove(src);
