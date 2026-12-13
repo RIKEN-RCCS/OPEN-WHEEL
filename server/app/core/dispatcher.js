@@ -11,6 +11,7 @@ import { minimatch } from "minimatch";
 import { debounce } from "perfect-debounce";
 import nunjucks from "nunjucks";
 nunjucks.configure({ autoescape: true });
+import { getLogger } from "../logSettings.js";
 import { remoteHost, componentJsonFilename, filesJsonFilename, statusFilename, rsyncExcludeOptionOfWheelSystemFiles } from "../db/db.js";
 import { getSsh, getSshHostinfo } from "./sshManager.js";
 import { exec, execStageOut } from "./executer.js";
@@ -1870,6 +1871,11 @@ class Dispatcher extends EventEmitter {
                 //get files from lower level component
                 if (Object.prototype.hasOwnProperty.call(srcEntry, "origin")) {
                   for (const e of srcEntry.origin) {
+                    //projects edited before aicshud/WHEEL#1050 was fixed may still have removed components here
+                    if (typeof this.componentPath[e.srcNode] === "undefined") {
+                      getLogger(this.projectRootDir).warn(`${srcComponent.name}: ${e.srcNode} in outputFiles[].origin is not found in this project. ignored`);
+                      continue;
+                    }
                     const srcName = nunjucks.renderString(e.srcName, this.env);
                     const originalSrcRoot = this._getComponentDir(e.srcNode);
                     tmpDeliverRecipes.push({
