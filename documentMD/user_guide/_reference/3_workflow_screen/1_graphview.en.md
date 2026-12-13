@@ -57,8 +57,9 @@ The status display area shows the following statuses depending on the execution 
 ![img](./img/unknown.png "unknown")
 
 __About holding__
-After checking the execution status of submitted jobs was interrupted during project execution due to a restart of the WHEEL process, the execution status of jobs is checked when the project is opened.
-In this state, no project operations are accepted, but as soon as the job status check is completed, other states such as stopped/finished/failed/unknonw are transitioned.
+The state after checking the execution status of submitted jobs was interrupted during project execution due to a restart of the WHEEL process. When WHEEL starts, a project which has such jobs goes into the holding state, and the execution status of the jobs is checked when the project is opened (the password or passphrase of the remote host is asked at this time if it is needed).
+In this state, no project operations except cleanProject are accepted. cleanProject stops checking the jobs and cleans the project (the submitted jobs themselves are not deleted).
+As soon as the job status check is completed, the project goes into another state by the same rule as the end of a usual run: unknown if the status of any job could not be checked, failed if any job failed, and stopped otherwise. When it is stopped, running the project continues from where it was.
 {: .notice--info}
 
 __About unknown__
