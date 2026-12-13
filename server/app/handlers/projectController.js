@@ -22,6 +22,7 @@ import { getProjectJson, getProjectState, setProjectState, updateProjectDescript
 import { createSsh, removeSsh, askPassword } from "../core/sshManager.js";
 import { setJWTServerPassphrase, removeAllJWTServerPassphrase } from "../core/jwtServerPassphraseManager.js";
 import { runProject, cleanProject, stopProject, releaseRuntimeResources } from "../core/projectController.js";
+import { resumeHoldingJobs } from "../core/holdingJobs.js";
 import { runDeferredCleanups, getDeferredCleanupRemotehostIDs } from "../core/transferrer.js";
 import { isValidOutputFilename } from "../lib/utility.js";
 import { checkWritePermissions, eventEmitters } from "../core/global.js";
@@ -57,7 +58,8 @@ const _internal = {
   createSsh,
   removeSsh,
   runDeferredCleanups,
-  getDeferredCleanupRemotehostIDs
+  getDeferredCleanupRemotehostIDs,
+  resumeHoldingJobs
 };
 
 async function updateProjectState(projectRootDir, state, force) {
@@ -721,6 +723,27 @@ export async function onProjectOperation(clientID, projectRootDir, operation, ac
   const queue = getProjectOperationQueue(projectRootDir);
   const rt = await queue.qsub({ operation, clientID, projectRootDir, ack });
   return rt;
+}
+
+/**
+ * a client opened the workflow screen of the project (socket.io connection with projectRootDir).
+ * if the project is holding, the monitoring of the jobs left by the previous server process is
+ * resumed with this client, so that the password or passphrase of the remote host can be asked
+ * to it. the clients are updated when the project leaves holding (aicshud/WHEEL#1041)
+ * @param {string} clientID - socket.io ID of the client
+ * @param {string} projectRootDir - project's root path
+ */
+export async function onWorkflowScreenConnected(clientID, projectRootDir) {
+  const state = await _internal.resumeHoldingJobs(projectRootDir, clientID);
+  if (state === null) {
+    return;
+  }
+  await Promise.all([
+    _internal.sendWorkflow(null, projectRootDir),
+    _internal.sendTaskStateList(projectRootDir),
+    _internal.sendProjectJson(projectRootDir),
+    _internal.sendComponentTree(projectRootDir)
+  ]);
 }
 
 export const projectOperationQueues = _internal.projectOperationQueues;
