@@ -57,15 +57,16 @@ const setProjectStateOnDisk = async (state)=>{
 /**
  * make a task which is running on hostA as the dispatcher and the executer do
  * @param {string} jobID - job ID
+ * @param {string} parentDir - directory of the parent component
  * @returns {object} - task component instance
  */
-const makeRunningTask = async (jobID)=>{
-  const task = await createNewComponent(projectRootDir, projectRootDir, "task", { x: 10, y: 10 });
+const makeRunningTask = async (jobID, parentDir = projectRootDir)=>{
+  const task = await createNewComponent(projectRootDir, parentDir, "task", { x: 10, y: 10 });
   task.host = hostinfo.name;
   task.useJobScheduler = true;
   task.script = "run.sh";
   task.projectRootDir = projectRootDir;
-  task.workingDir = path.resolve(projectRootDir, task.name);
+  task.workingDir = path.resolve(parentDir, task.name);
   task.projectStartTime = "20261213-000000";
   task.remotehostID = hostinfo.id;
   task.remoteWorkingDir = `/remote/wheel/${task.name}`;
@@ -212,13 +213,13 @@ describe("holding state (aicshud/WHEEL#1041)", function () {
       ]);
       expect(registerJob.callCount).to.equal(2);
     });
-    it("finished jobs: the tasks are finished, the files are got back and the project is stopped", async ()=>{
+    it("finished jobs: the tasks are finished, the files are got back and the project is finished", async ()=>{
       await resumeHoldingJobs(projectRootDir, "client-1");
       expect(await readTaskState(task0)).to.equal("finished");
       expect(await readTaskState(task1)).to.equal("finished");
       expect(stageOut.callCount).to.equal(2);
       expect(await fs.pathExists(jmFilename)).to.be.false;
-      expect(await readProjectState()).to.equal("stopped");
+      expect(await readProjectState()).to.equal("finished");
     });
     it("a job with non-zero return code: the task and the project are failed", async ()=>{
       registerJob.callsFake(async (h, task)=>{
@@ -274,6 +275,66 @@ describe("holding state (aicshud/WHEEL#1041)", function () {
       expect(await readTaskState(task0)).to.equal("stage-out");
       expect(await readProjectState()).to.equal("failed");
     });
+  });
+
+  describe("the project state after holding when all the jobs are finished", ()=>{
+    let wf0;
+    beforeEach(async ()=>{
+      await loadHoldingJobs();
+      sinon.stub(_internal, "remoteHost").value({ get: ()=>{
+        return hostinfo;
+      } });
+      sinon.stub(_internal, "createSsh").resolves();
+      sinon.stub(_internal, "removeSsh");
+      sinon.stub(_internal, "registerJob").resolves(0);
+      sinon.stub(_internal, "stageOut").resolves();
+      wf0 = await createNewComponent(projectRootDir, projectRootDir, "workflow", { x: 10, y: 10 });
+      wf0.state = "running";
+      await fs.writeJson(path.resolve(projectRootDir, wf0.name, componentJsonFilename), wf0, { spaces: 4 });
+      await setProjectStateOnDisk("holding");
+    });
+    const readState = async (...dirs)=>{
+      return (await fs.readJson(path.resolve(projectRootDir, ...dirs, componentJsonFilename))).state;
+    };
+    it("all the components are finished: the project and the workflows are finished", async ()=>{
+      const task0 = await makeRunningTask("100", path.resolve(projectRootDir, wf0.name));
+      await fs.writeJson(jmFilename, [task0]);
+      await resumeHoldingJobs(projectRootDir, "client-1");
+      expect(await readTaskState(task0)).to.equal("finished");
+      expect(await readState(wf0.name)).to.equal("finished");
+      expect(await readProjectState()).to.equal("finished");
+    });
+    it("a component which is not run yet: the project is stopped", async ()=>{
+      const task0 = await makeRunningTask("100", path.resolve(projectRootDir, wf0.name));
+      await createNewComponent(projectRootDir, projectRootDir, "task", { x: 10, y: 10 });
+      await fs.writeJson(jmFilename, [task0]);
+      await resumeHoldingJobs(projectRootDir, "client-1");
+      expect(await readTaskState(task0)).to.equal("finished");
+      expect(await readProjectState()).to.equal("stopped");
+    });
+    it("a disabled component is not counted", async ()=>{
+      const task0 = await makeRunningTask("100", path.resolve(projectRootDir, wf0.name));
+      const task1 = await createNewComponent(projectRootDir, projectRootDir, "task", { x: 10, y: 10 });
+      task1.disable = true;
+      await fs.writeJson(path.resolve(projectRootDir, task1.name, componentJsonFilename), task1, { spaces: 4 });
+      await fs.writeJson(jmFilename, [task0]);
+      await resumeHoldingJobs(projectRootDir, "client-1");
+      expect(await readProjectState()).to.equal("finished");
+    });
+
+    for (const type of ["for", "while", "foreach", "PS"]) {
+      it(`a job in ${type}: ${type} is still running (it has its own end process) and the project is stopped`, async ()=>{
+        const loop = await createNewComponent(projectRootDir, projectRootDir, type, { x: 10, y: 10 });
+        loop.state = "running";
+        await fs.writeJson(path.resolve(projectRootDir, loop.name, componentJsonFilename), loop, { spaces: 4 });
+        const task0 = await makeRunningTask("100", path.resolve(projectRootDir, loop.name));
+        await fs.writeJson(jmFilename, [task0]);
+        await resumeHoldingJobs(projectRootDir, "client-1");
+        expect(await readTaskState(task0)).to.equal("finished");
+        expect(await readState(loop.name)).to.equal("running");
+        expect(await readProjectState()).to.equal("stopped");
+      });
+    }
   });
 
   describe("operations while holding", ()=>{
