@@ -242,7 +242,9 @@ export async function addFileLinkToParent(projectRootDir, srcNode, srcName, dstN
   const srcOutputFile = srcJson.outputFiles.find((e)=>{
     return e.name === srcName;
   });
-  if (!srcOutputFile.dst.includes({ dstNode: parentID, dstName })) {
+  if (!srcOutputFile.dst.some((e)=>{
+    return e.dstNode === parentID && e.dstName === dstName;
+  })) {
     srcOutputFile.dst.push({ dstNode: parentID, dstName, forceCopy: false });
   }
   const p = _internal.writeComponentJson(projectRootDir, srcDir, srcJson);
@@ -253,7 +255,9 @@ export async function addFileLinkToParent(projectRootDir, srcNode, srcName, dstN
   if (!Object.prototype.hasOwnProperty.call(parentOutputFile, "origin")) {
     parentOutputFile.origin = [];
   }
-  if (!parentOutputFile.origin.includes({ srcNode, srcName })) {
+  if (!parentOutputFile.origin.some((e)=>{
+    return e.srcNode === srcNode && e.srcName === srcName;
+  })) {
     parentOutputFile.origin.push({ srcNode, srcName });
   }
   await p;
@@ -281,7 +285,9 @@ export async function addFileLinkFromParent(projectRootDir, srcName, dstNode, ds
   if (!Object.prototype.hasOwnProperty.call(parentInputFile, "forwardTo")) {
     parentInputFile.forwardTo = [];
   }
-  if (!parentInputFile.forwardTo.includes({ dstNode, dstName })) {
+  if (!parentInputFile.forwardTo.some((e)=>{
+    return e.dstNode === dstNode && e.dstName === dstName;
+  })) {
     parentInputFile.forwardTo.push({ dstNode, dstName });
   }
   const p = _internal.writeComponentJson(projectRootDir, parentDir, parentJson);
@@ -291,7 +297,9 @@ export async function addFileLinkFromParent(projectRootDir, srcName, dstNode, ds
   });
   if (typeof dstInputFile === "undefined") {
     dstJson.inputFiles.push({ name: dstName, src: [{ srcNode: parentID, srcName }] });
-  } else if (!dstInputFile.src.includes({ srcNode: parentID, srcName })) {
+  } else if (!dstInputFile.src.some((e)=>{
+    return e.srcNode === parentID && e.srcName === srcName;
+  })) {
     dstInputFile.src.push({ srcNode: parentID, srcName });
   }
   await p;
@@ -484,6 +492,14 @@ export async function removeAllLinkFromComponent(projectRootDir, ID) {
             return e.dstNode !== component.ID;
           });
         }
+        //file link from the parent is also recorded in the parent's inputFiles[].forwardTo
+        for (const parentInputFile of counterpart.inputFiles || []) {
+          if (Array.isArray(parentInputFile.forwardTo)) {
+            parentInputFile.forwardTo = parentInputFile.forwardTo.filter((e)=>{
+              return e.dstNode !== component.ID;
+            });
+          }
+        }
         counterparts.set(counterpart.ID, counterpart);
       }
     }
@@ -497,6 +513,14 @@ export async function removeAllLinkFromComponent(projectRootDir, ID) {
           inputFile.src = inputFile.src.filter((e)=>{
             return e.srcNode !== component.ID;
           });
+        }
+        //file link to the parent is also recorded in the parent's outputFiles[].origin
+        for (const parentOutputFile of counterpart.outputFiles || []) {
+          if (Array.isArray(parentOutputFile.origin)) {
+            parentOutputFile.origin = parentOutputFile.origin.filter((e)=>{
+              return e.srcNode !== component.ID;
+            });
+          }
         }
         counterparts.set(counterpart.ID, counterpart);
       }
