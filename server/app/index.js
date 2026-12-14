@@ -20,6 +20,7 @@ import { createServer as createHTTPSServer } from "https";
 import { Server as SocketIOServer } from "socket.io";
 import { port, projectList, keyFilename, certFilename, useHttp, acceptAddress, enableAuth, enableWebApi } from "./db/db.js";
 import { reconcileProjectStates } from "./core/startupReconciliation.js";
+import { onWorkflowScreenConnected } from "./handlers/projectController.js";
 import { getLogger } from "./logSettings.js";
 import { registerHandlers } from "./handlers/registerHandlers.js";
 import { baseURL, setSio } from "./core/global.js";
@@ -118,6 +119,10 @@ sio.on("connection", (socket)=>{
   const projectRootDir = socket.handshake.auth.projectRootDir;
   if (typeof projectRootDir === "string") {
     socket.join(projectRootDir);
+    //resume the monitoring of the jobs if the project is holding (aicshud/WHEEL#1041)
+    onWorkflowScreenConnected(socket.id, projectRootDir).catch((e)=>{
+      logger.error("resuming the job check of the holding project failed", e);
+    });
   } else {
     socket.join("default");
   }

@@ -31,7 +31,7 @@ export async function reconcileProjectStates(projectList) {
       try {
         const { jmFiles } = await _internal.checkRunningJobs(pj.path);
         if (jmFiles.length > 0) {
-          _internal.setProjectState(pj.path, "holding");
+          await _internal.setProjectState(pj.path, "holding");
           return;
         }
         const state = await _internal.getProjectState(pj.path);

@@ -15,6 +15,7 @@ import { getDateString } from "../lib/utility.js";
 import { getSsh, getSshHostinfo } from "./sshManager.js";
 import { setTaskState, createStatusFile } from "./execUtils.js";
 import { registerJob } from "./jobManager.js";
+import { addJobToJobManagerFile, removeJobFromJobManagerFile } from "./jobManagerFile.js";
 import { loggerWrapper } from "../logSettings.js";
 
 const _internal = {
@@ -27,7 +28,10 @@ const _internal = {
   numLocalJob,
   remoteHost,
   getStepjobHeadDeferred,
-  stepjobHeadDeferreds: new Map()
+  stepjobHeadDeferreds: new Map(),
+  registerJob,
+  addJobToJobManagerFile,
+  removeJobFromJobManagerFile
 };
 
 /**
@@ -235,6 +239,52 @@ async function needsRetry(task, checkerRt) {
   return rt;
 }
 
+/**
+ * decide the state of the task whose execution (or job) is over, by the checker script,
+ * manualFinishCondition or the return code
+ * @param {object} task - task component instance whose rt is set
+ * @returns {Promise<{state: string, checkerRt: number|null}>} - "finished" or "failed", and the checker's return code
+ */
+async function decideTaskState(task) {
+  //run checker script if specified
+  let checkerRt = null;
+  if (task.checker) {
+    try {
+      checkerRt = await runChecker(task);
+      task.checkerRt = checkerRt;
+    } catch (e) {
+      loggerWrapper.logWarn(task.projectRootDir, task.workingDir, "checker script execution failed", e);
+    }
+  }
+
+  let state;
+  if (task.checker && checkerRt !== null) {
+    state = checkerRt === 0 ? "finished" : "failed";
+  } else if (task.manualFinishCondition) {
+    state = await decideFinishState(task) ? "finished" : "failed";
+  } else {
+    state = task.rt === 0 ? "finished" : "failed";
+  }
+  return { state, checkerRt };
+}
+
+/**
+ * monitor the job until it is over, recording it in the job manager file while it is monitored
+ * so that the monitoring can be resumed after the server is restarted (aicshud/WHEEL#1041)
+ * @param {object} hostinfo - target host information object
+ * @param {object} task - task component instance whose jobID is confirmed
+ * @returns {Promise<number|null>} - return value of registerJob
+ */
+async function monitorJob(hostinfo, task) {
+  await _internal.addJobToJobManagerFile(task);
+
+  try {
+    return await _internal.registerJob(hostinfo, task);
+  } finally {
+    await _internal.removeJobFromJobManagerFile(task);
+  }
+}
+
 class Executer {
   constructor(hostinfo, isJob) {
     this.hostinfo = hostinfo;
@@ -264,26 +314,7 @@ class Executer {
         //record job finished time
         task.endTime = getDateString(true, true);
 
-        //run checker script if specified
-        let checkerRt = null;
-        if (task.checker) {
-          try {
-            checkerRt = await runChecker(task);
-            task.checkerRt = checkerRt;
-          } catch (e) {
-            loggerWrapper.logWarn(task.projectRootDir, task.workingDir, "checker script execution failed", e);
-          }
-        }
-
-        //update task status
-        let state;
-        if (task.checker && checkerRt !== null) {
-          state = checkerRt === 0 ? "finished" : "failed";
-        } else if (task.manualFinishCondition) {
-          state = await decideFinishState(task) ? "finished" : "failed";
-        } else {
-          state = task.rt === 0 ? "finished" : "failed";
-        }
+        const { state, checkerRt } = await decideTaskState(task);
         //exec useualy returns task.state but to use it in retry function
         //to use task in retry function, exec() will be rejected with task object if failed
         //
@@ -428,7 +459,7 @@ class RemoteJobExecuter extends Executer {
     if (task.type === "stepjobTask" && task.previous.length === 0) {
       _internal.getStepjobHeadDeferred(`${task.projectRootDir}-${task.parent}`).resolve(jobID);
     }
-    return registerJob(hostinfo, task);
+    return monitorJob(hostinfo, task);
   }
 }
 
@@ -562,7 +593,7 @@ class RemoteJobWebAPIExecuter extends Executer {
     task.jobID = jobID;
     loggerWrapper.logInfo(task.projectRootDir, task.workingDir, "submit success:", request.jobfile, ",", jobID);
     task.jobSubmittedTime = getDateString(true, true);
-    return registerJob(hostinfo, task);
+    return monitorJob(hostinfo, task);
   }
 }
 
@@ -782,6 +813,7 @@ export {
   makeStepOpt,
   makeBulkOpt,
   decideFinishState,
+  decideTaskState,
   needsRetry,
   runChecker,
   promisifiedSpawn,
