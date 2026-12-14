@@ -11,7 +11,7 @@ const allowedOperations = {
   "stopped": ["runProject", "cleanProject"],
   "finished": ["cleanProject"],
   "failed": ["runProject", "cleanProject"],
-  "holding": [],
+  "holding": ["cleanProject"],
   "unknown": ["runProject", "cleanProject"]
 };
 

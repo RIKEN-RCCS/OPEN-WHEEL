@@ -10,6 +10,7 @@ import { removeSsh } from "./sshManager.js";
 import { removeExecuters } from "./executerManager.js";
 import { removeTransferrers } from "./transferManager.js";
 import { runDeferredCleanups } from "./transferrer.js";
+import { cancelHoldingJobs } from "./holdingJobs.js";
 import { projectJsonFilename, componentJsonFilename } from "../db/db.js";
 import { setProjectState } from "../core/projectJsonFileOperator.js";
 import { writeComponentJson } from "./componentJsonIO.js";
@@ -27,7 +28,8 @@ const _internal = {
   removeSsh,
   removeExecuters,
   removeTransferrers,
-  runDeferredCleanups
+  runDeferredCleanups,
+  cancelHoldingJobs
 };
 
 /**
@@ -82,6 +84,11 @@ async function updateProjectState(projectRootDir, state) {
  * @param {string} targetDir - If this argument is specified, limit git clean operations to under this directory
  */
 async function cleanProject(projectRootDir, targetDir) {
+  //cleanProject is the only operation accepted while holding. the monitoring of the jobs
+  //left by the previous server process is stopped (aicshud/WHEEL#1041)
+  if (!targetDir) {
+    await _internal.cancelHoldingJobs(projectRootDir);
+  }
   await _internal.gitResetHEAD(projectRootDir, targetDir);
   await _internal.gitClean(projectRootDir, targetDir);
   //project state must be updated by onCleanProject()

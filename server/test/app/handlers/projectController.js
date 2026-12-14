@@ -636,3 +636,34 @@ describe("project Controller handler UT", function () {
     });
   });
 });
+
+describe("#onWorkflowScreenConnected (aicshud/WHEEL#1041)", ()=>{
+  afterEach(()=>{
+    sinon.restore();
+  });
+  it("resumes the monitoring of a holding project with the connected client", async ()=>{
+    const { onWorkflowScreenConnected } = await import("../../../app/handlers/projectController.js");
+    const resume = sinon.stub(_internal, "resumeHoldingJobs").resolves(null);
+    await onWorkflowScreenConnected("client-1", "/proj/a");
+    expect(resume).to.have.been.calledOnceWithExactly("/proj/a", "client-1");
+  });
+  it("sends the project and the workflow to the clients after the project leaves holding", async ()=>{
+    const { onWorkflowScreenConnected } = await import("../../../app/handlers/projectController.js");
+    sinon.stub(_internal, "resumeHoldingJobs").resolves("stopped");
+    const sendWorkflow = sinon.stub(_internal, "sendWorkflow").resolves();
+    const sendTaskStateList = sinon.stub(_internal, "sendTaskStateList").resolves();
+    const sendProjectJson = sinon.stub(_internal, "sendProjectJson").resolves();
+    sinon.stub(_internal, "sendComponentTree").resolves();
+    await onWorkflowScreenConnected("client-1", "/proj/a");
+    expect(sendProjectJson).to.have.been.calledWith("/proj/a");
+    expect(sendWorkflow).to.have.been.calledWith(null, "/proj/a");
+    expect(sendTaskStateList).to.have.been.calledWith("/proj/a");
+  });
+  it("sends nothing if the project was not holding", async ()=>{
+    const { onWorkflowScreenConnected } = await import("../../../app/handlers/projectController.js");
+    sinon.stub(_internal, "resumeHoldingJobs").resolves(null);
+    const sendProjectJson = sinon.stub(_internal, "sendProjectJson").resolves();
+    await onWorkflowScreenConnected("client-1", "/proj/a");
+    expect(sendProjectJson).not.to.have.been.called;
+  });
+});
