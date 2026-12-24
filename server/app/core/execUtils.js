@@ -34,7 +34,7 @@ async function setTaskState(task, state) {
   const ee = _internal.eventEmitters.get(task.projectRootDir);
   //ee is undefined if this task settled after the project was already torn down (e.g. a
   //stale job-status poll or remote command that finished late) - there is no one left to
-  //notify, so just skip it (aicshud/WHEEL#1019).
+  //notify, so just skip it (it crashed with eventEmitters undefined).
   if (ee) {
     ee.emit("taskStateChanged", task);
     ee.emit("componentStateChanged", task);

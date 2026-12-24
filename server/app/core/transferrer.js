@@ -194,7 +194,7 @@ export async function stageOut(task) {
 
 /**
  * Get the distinct remotehostIDs that a project has pending deferred cleanups for, without
- * consuming/clearing the registry (aicshud/WHEEL#1023). A caller that needs its SSH
+ * consuming/clearing the registry. A caller that needs its SSH
  * connections re-established before runDeferredCleanups() can run (e.g. onCleanProject(),
  * invoked after stopProject() has already unconditionally disconnected everything) uses this
  * to know which remotehosts to reconnect to first.

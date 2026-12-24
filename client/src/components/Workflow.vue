@@ -664,7 +664,7 @@ export default {
     this.commitRootComponentID(ID);
 
     onSIO("askPassword", (hostname, mode, jwtServerURL, cb)=>{
-      //the remote host manager in remoteHostDialog asks the password by itself (aicshud/WHEEL#1061)
+      //the remote host manager in remoteHostDialog asks the password by itself (asking here too opened two password dialogs)
       if (this.remoteHostDialog) {
         return;
       }

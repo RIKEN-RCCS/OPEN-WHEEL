@@ -10,7 +10,7 @@ $max-width: 90%;
 @import "minimal-mistakes/skins/{{ site.minimal_mistakes_skin | default: 'default' }}"; // skin
 @import "minimal-mistakes"; // main partials
 
-/* Click-to-zoom lightbox for documentation images (issue #811) */
+/* Click-to-zoom lightbox for documentation images */
 .page__content img {
   cursor: zoom-in;
 }

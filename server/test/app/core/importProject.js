@@ -99,7 +99,7 @@ describe("import project UT", function () {
       expect(_internal.projectList.data[0].path).to.equal(path.resolve(testDirRoot, "new_project.wheel"));
     });
   });
-  //aicshud/WHEEL#1040: the import from a git repository did not do what the import from an archive does
+  //the import from a git repository did not do what the import from an archive does
   //after cloning (remove origin, and set the committer, .gitignore and git lfs)
   describe("#importProjectFromGitRepository", ()=>{
     const repoDir = path.resolve(testDirRoot, "repo");

@@ -62,9 +62,9 @@ describe("entrypoint.sh", function () {
     await fs.remove(testDirRoot);
   });
 
-  //aicshud/WHEEL#1045: the user guide shows how to mount the ssh-agent of the host
+  //entrypoint.sh overwrote SSH_AUTH_SOCK. the user guide shows how to mount the ssh-agent of the host
   //(-v "${SSH_AUTH_SOCK}:/ssh-agent" -e SSH_AUTH_SOCK=/ssh-agent)
-  it("should use the ssh-agent given by SSH_AUTH_SOCK (aicshud/WHEEL#1045)", async ()=>{
+  it("should use the ssh-agent given by SSH_AUTH_SOCK", async ()=>{
     const sock = path.join(testDirRoot, "host-agent.sock");
     server = net.createServer();
     await new Promise((resolve)=>{

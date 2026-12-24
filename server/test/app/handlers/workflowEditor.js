@@ -262,7 +262,7 @@ describe("workflowEditor UT", ()=>{
       expect(updatedTask.pos).to.deep.equal({ x: 50, y: 50 });
     });
   });
-  //aicshud/WHEEL#1057: the 8 handlers of input and output files did not pass needSendProjectJson to
+  //the 8 handlers of input and output files did not pass needSendProjectJson to
   //generalHandler, so the callback was taken as needSendProjectJson and never called
   describe("handlers of input and output files", ()=>{
     const testDirRoot = "WHEEL_TEST_TMP_WORKFLOWEDITOR_INOUT";
@@ -332,7 +332,7 @@ describe("workflowEditor UT", ()=>{
       });
     }
   });
-  //aicshud/WHEEL#1058: a text-editor save is debounced with the path at the time of the save, so a
+  //a text-editor save is debounced with the path at the time of the save, so a
   //save still pending when the component is renamed was written to the old directory and lost
   describe("#onUpdateComponent with a pending text-editor save", ()=>{
     const testDirRoot = "WHEEL_TEST_TMP_WORKFLOWEDITOR_RENAME";
