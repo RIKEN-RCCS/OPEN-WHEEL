@@ -157,7 +157,7 @@ describe("components", ()=>{
   構成要素の機能確認
   clean component実行
   試験確認内容：最新の保存状態に戻っていることを確認
-  skip:issue#948
+  skip: clean ボタンで最新の保存状態に戻らない不具合のため
      */
     it("構成要素の機能確認-clean component実行-最新の保存状態に戻っていることを確認", ()=>{
       cy.createComponent(DEF_COMPONENT_VIEWER, VIEWER_NAME_0, 501, 500);
@@ -397,7 +397,7 @@ describe("components", ()=>{
   各コンポーネント特有のプロパティ確認
   open viewer screenボタン表示確認
   試験確認内容：open viewer screenボタンが有効となっていることを確認
-  skip:issue#949
+  skip: プロジェクトを削除して同名で作り直すと「open viewer screen」ダイアログが表示される不具合のため
      */
     it("各コンポーネント特有のプロパティ確認-open viewer screenボタン表示確認-open viewer screenボタンが有効となっていることを確認", ()=>{
       cy.createComponent(DEF_COMPONENT_IF, IF_NAME_0, 501, 500);

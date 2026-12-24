@@ -48,7 +48,7 @@ describe("projectList handler UT", ()=>{
   });
 
   describe("#onRemoveProjects", ()=>{
-    //aicshud/WHEEL#1064: a running project must be stopped before it is removed
+    //a running project must be stopped before it is removed (it could be removed without a warning)
     for (const state of ["running", "preparing"]) {
       it(`should not remove a ${state} project`, async ()=>{
         await setProjectState(projectRootDir, state, true);
@@ -62,7 +62,7 @@ describe("projectList handler UT", ()=>{
         expect(projectList.query("path", projectRootDir)).to.not.be.undefined;
       });
     }
-    //aicshud/WHEEL#1060: a save from the text editor which is still pending (debounced) when the
+    //a save from the text editor which is still pending (debounced) when the
     //project is removed was written 10 seconds later and failed with ENOENT
     it("should discard the pending text-editor saves of the removed project", async ()=>{
       const saveResults = [];

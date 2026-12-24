@@ -42,8 +42,8 @@ const scriptPwd = `${scriptHeader}\n${pwdCmd}`;
  * fired. onRunProject/onContinueProject fire-and-forget the actual dispatch
  * (runDispatcher), whose finally block calls ack (via sendWorkflow) *before*
  * eventEmitters.delete runs (removeSsh/removeAllJWTServerPassphrase only run there
- * too if runProject() itself threw before reaching its own cleanup - see
- * aicshud/WHEEL#1020 - otherwise runProject() already handled them), and dispatcher
+ * too if runProject() itself threw before reaching its own cleanup - otherwise
+ * runProject() already handled them), and dispatcher
  * itself never awaits individual task execution (by design, so a canceled task
  * isn't left blocked forever inside it) - so a test that only awaits the ack can
  * still race the next test's beforeEach (which removes/recreates projectRootDir)
@@ -232,7 +232,7 @@ describe("project Controller handler UT", function () {
     });
   });
 
-  describe("aicshud/WHEEL#1069 - the task after a failed task must not be dispatched", ()=>{
+  describe("the task after a failed task must not be dispatched", ()=>{
     let task0;
     let task1;
     beforeEach(async ()=>{
@@ -266,7 +266,7 @@ describe("project Controller handler UT", function () {
     });
   });
 
-  describe("aicshud/WHEEL#1044 - a task in the unknown state stops the project", ()=>{
+  describe("a task in the unknown state stops the project (\"unknown\" was misspelled)", ()=>{
     let task0;
     beforeEach(async ()=>{
       task0 = await createNewComponent(projectRootDir, projectRootDir, "task", { x: 10, y: 10 });
@@ -375,7 +375,7 @@ describe("project Controller handler UT", function () {
     });
   });
 
-  describe("[reproduction] issue #979 - a component disabled after run finished can not be cleaned up", ()=>{
+  describe("[reproduction] a component disabled after run finished can not be cleaned up", ()=>{
     let task0, task1;
     beforeEach(async ()=>{
       task0 = await createNewComponent(projectRootDir, projectRootDir, "task", { x: 10, y: 10 });
@@ -451,7 +451,7 @@ describe("project Controller handler UT", function () {
     });
   });
 
-  describe("[reproduction] issue #978 - project can not be reverted after moving a component post-run and clean", ()=>{
+  describe("[reproduction] project can not be reverted after moving a component post-run and clean", ()=>{
     let task0;
     let originalPos;
     beforeEach(async ()=>{
@@ -508,7 +508,7 @@ describe("project Controller handler UT", function () {
     });
   });
 
-  describe("[reproduction] issue #999 - a text-editor save that is still in flight when the project starts", ()=>{
+  describe("[reproduction] a text-editor save that is still in flight when the project starts (the project was not committed at the start of the run)", ()=>{
     const targetFilename = "editedByTextEditor.txt";
     const initialContent = "initial content written before the project starts\n";
     const editedContent = "content edited via the in-app text editor\n";
@@ -549,7 +549,7 @@ describe("project Controller handler UT", function () {
     });
   });
 
-  describe("aicshud/WHEEL#1060 - a text-editor save that is still pending when the project is saved", ()=>{
+  describe("a text-editor save that is still pending when the project is saved (the content before the edit was committed)", ()=>{
     const targetFilename = "editedByTextEditor.txt";
     const initialContent = "initial content written before the edit\n";
     const editedContent = "content edited via the in-app text editor\n";
@@ -561,7 +561,7 @@ describe("project Controller handler UT", function () {
     });
 
     it("should include the text-editor's edited content in the commit of onSaveProject called within the debounce time", async ()=>{
-      //same as the #999 case above, but the user clicks "save" instead of "run"
+      //same as the case above (a save still in flight when the project starts), but the user clicks "save" instead of "run"
       const saveFileSettled = new Promise((resolve)=>{
         onSaveFile(projectRootDir, targetFilename, projectRootDir, editedContent, resolve);
       });
@@ -574,7 +574,7 @@ describe("project Controller handler UT", function () {
     });
   });
 
-  describe("[reproduction] issue aicshud/WHEEL#1022 - removeExecuters/removeTransferrers are not released on runDispatcher's fatal-error path", ()=>{
+  describe("[reproduction] removeExecuters/removeTransferrers are not released on runDispatcher's fatal-error path", ()=>{
     it("should call removeExecuters/removeTransferrers as well as removeSsh when runProject() throws before ever reaching its own cleanup", async ()=>{
       //simulate rootDispatcher.start() itself rejecting (e.g. a bug in the dispatch loop
       //itself, not a task failure) - this is the one path where runProject() throws before
@@ -596,9 +596,9 @@ describe("project Controller handler UT", function () {
     });
   });
 
-  describe("[reproduction] issue aicshud/WHEEL#1023 - onCleanProject must reconnect SSH before running deferred cleanups", ()=>{
+  describe("[reproduction] onCleanProject must reconnect SSH before running deferred cleanups", ()=>{
     it("should reconnect ssh for every remotehost with a pending deferred cleanup, run them, then disconnect again", async ()=>{
-      //stopProject() (aicshud/WHEEL#1020/#1021) leaves the deferredCleanupRegistry populated
+      //stopProject() leaves the deferredCleanupRegistry populated
       //but has already unconditionally disconnected every SSH connection - so by the time the
       //user clicks "clean", runDeferredCleanups() can not just be called directly (it would
       //throw "ssh instance is not registerd for the project"). onCleanProject must reconnect
@@ -637,7 +637,7 @@ describe("project Controller handler UT", function () {
   });
 });
 
-describe("#onWorkflowScreenConnected (aicshud/WHEEL#1041)", ()=>{
+describe("#onWorkflowScreenConnected (holding state)", ()=>{
   afterEach(()=>{
     sinon.restore();
   });

@@ -3,7 +3,7 @@
  * Copyright (c) Research Institute for Information Technology(RIIT), Kyushu University. All rights reserved.
  * See License in the project root for the license information.
  */
-//holding state (aicshud/WHEEL#1041)
+//holding state
 //a project whose jobs were being monitored when the server stopped is set to "holding" at the next
 //start (startupReconciliation.js). the monitoring of the jobs recorded in the job manager files
 //(jobManagerFile.js) is resumed when a client opens the workflow screen of the project, so that

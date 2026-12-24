@@ -73,7 +73,7 @@ describe("updateComponent UT", function () {
       expect(readFromFile.description).to.equal("hoge");
       expect(readFromFile.script).to.equal("run.sh");
     });
-    //aicshud/WHEEL#1062: the name in cmp.wheel.json was changed before the directory was moved, so
+    //the screen showed an error but the name was changed on the server: the name in cmp.wheel.json was changed before the directory was moved, so
     //it stayed changed when the move failed because the name is used in the same level
     it("should reject a name used by another component in the same level without changing anything", async ()=>{
       const updated = structuredClone(task1);
@@ -86,8 +86,8 @@ describe("updateComponent UT", function () {
       const tracked = await gitPromise(projectRootDir, ["ls-files", "--", task1.name], projectRootDir);
       expect(tracked).to.include(componentJsonFilename);
     });
-    it("should not revert pos updated by updateComponentPos when updateComponent() is called afterward with a stale pos (issue #910)", async ()=>{
-      //Reproduces GitLab issue #910:
+    it("should not revert pos updated by updateComponentPos when updateComponent() is called afterward with a stale pos", async ()=>{
+      //Reproduces:
       //"if a component's properties panel is open, moving the component doesn't get persisted"
       //
       //Scenario this mimics:

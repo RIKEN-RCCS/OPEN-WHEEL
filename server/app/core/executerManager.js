@@ -270,7 +270,7 @@ async function decideTaskState(task) {
 
 /**
  * monitor the job until it is over, recording it in the job manager file while it is monitored
- * so that the monitoring can be resumed after the server is restarted (aicshud/WHEEL#1041)
+ * so that the monitoring can be resumed after the server is restarted (holding state: a project whose jobs were monitored when the server stopped)
  * @param {object} hostinfo - target host information object
  * @param {object} task - task component instance whose jobID is confirmed
  * @returns {Promise<number|null>} - return value of registerJob
@@ -344,7 +344,8 @@ class Executer {
     };
 
     //simple-batch-system calls retry() with the rejected value (the task object itself), which must
-    //not be taken as the return value of the checker (aicshud/WHEEL#1037)
+    //not be taken as the return value of the checker (WHEEL_TASK_RT became the task object on the
+    //second evaluation)
     job.retry = ()=>{
       return needsRetry(task);
     };

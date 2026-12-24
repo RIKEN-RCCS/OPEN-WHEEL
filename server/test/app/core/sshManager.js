@@ -603,7 +603,8 @@ describe("#createSsh", ()=>{
     }
   });
 
-  //aicshud/WHEEL#1065: the cause of the failure must reach the user
+  //the cause of the failure must reach the user (it was shown as "ssh connection failed due to
+  //unknown reason")
   it("should keep the cause of the failure of canConnect in the error", async ()=>{
     hasEntryStub.returns(false);
 
@@ -629,7 +630,8 @@ describe("#createSsh", ()=>{
   });
 });
 
-//aicshud/WHEEL#1066: uses the real ssh-client-wrapper and the ssh command of the test environment
+//a refused connection must fail soon (it took about 110 seconds).
+//uses the real ssh-client-wrapper and the ssh command of the test environment
 describe("#createSsh with a port which refuses the connection", function () {
   this.timeout(30000);
   let port;

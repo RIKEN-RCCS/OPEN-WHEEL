@@ -20,7 +20,8 @@ RUN printf '\n[ -S /tmp/wheel-ssh-agent.sock ] && export SSH_AUTH_SOCK=/tmp/whee
 # Resolve one version string for this build from the .git in the build context.
 # This happens at build time so the value is frozen into the image (static, not
 # recomputed at server start). Everything in this stage is discarded except
-# /wheel-version - the copied .git never reaches the final image. See issue #1014.
+# /wheel-version - the copied .git never reaches the final image. The version is
+# not committed back to version.json by CI (it conflicted between parallel PRs).
 # (Do not add .git to .dockerignore or every build falls back to "unknown".)
 # No --dirty: git describe would inspect the working tree, but .dockerignore
 # hides tracked paths (documentMD/ etc.) from `COPY . .`, so --dirty would always
@@ -60,7 +61,7 @@ WORKDIR /usr/src
 COPY common common
 COPY client client
 COPY server server
-# bake the build version (issue #1014):
+# bake the build version:
 #  - WHEEL_VERSION build-arg wins (CI passes the release/beta string)
 #  - else the git-derived value from the versioner stage, marked -local
 #  - else leave version.json as shipped (committed placeholder, or a
@@ -93,7 +94,7 @@ FROM run_base AS exec
 WORKDIR /usr/src
 COPY common common
 COPY server server
-# bake the build version - same rule as the dev stage (issue #1014)
+# bake the build version - same rule as the dev stage
 COPY --from=versioner /wheel-version /tmp/wheel-version
 ARG WHEEL_VERSION=
 RUN if [ -n "${WHEEL_VERSION}" ]; then \

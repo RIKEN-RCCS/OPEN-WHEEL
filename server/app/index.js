@@ -119,7 +119,7 @@ sio.on("connection", (socket)=>{
   const projectRootDir = socket.handshake.auth.projectRootDir;
   if (typeof projectRootDir === "string") {
     socket.join(projectRootDir);
-    //resume the monitoring of the jobs if the project is holding (aicshud/WHEEL#1041)
+    //resume the monitoring of the jobs if the project is holding (holding state: a project whose jobs were monitored when the server stopped)
     onWorkflowScreenConnected(socket.id, projectRootDir).catch((e)=>{
       logger.error("resuming the job check of the holding project failed", e);
     });
