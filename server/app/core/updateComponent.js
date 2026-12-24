@@ -296,7 +296,7 @@ async function updateComponent(projectRootDir, ID, updated) {
   //because these props must be changed by dedicated API (ex. addLink, addInputFile, addOutputFile,
   //updateComponentPos). pos in particular is excluded because the caller's "updated" object is
   //often a client-side working copy (e.g. the properties panel) that does not track pos changes
-  //made concurrently by dragging the component on the graph (issue #910) - applying pos from such
+  //made concurrently by dragging the component on the graph (the move was not reflected while the properties panel was open) - applying pos from such
   //a stale patch would silently revert a drag-move that already landed on disk.
   const sanitizedPatch = patch.filter((e)=>{
     if (e.path[0] === "name") {

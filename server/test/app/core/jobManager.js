@@ -172,7 +172,7 @@ describe("#isJobFailed", ()=>{
     expect(result).to.be.false;
   });
 
-  //reproduction for aicshud/WHEEL#1017: acceptableJobStatus is a list of PC (PJM code)
+  //reproduction (a canceled job was judged as a normal exit): acceptableJobStatus is a list of PC (PJM code)
   //values that are NOT a failure (per the Fugaku job scheduler's actual definition -
   //0: normal exit, 6: canceled by a stepjob dependency expression - see Technical
   //Computing Suite V4.0L20 command reference, pjstat(1) "PC"). code should therefore
@@ -197,8 +197,8 @@ describe("#isJobFailed", ()=>{
       expect(isJobFailed(fugakuJS, "1")).to.be.true;
     });
   });
-  //aicshud/WHEEL#1051: the status of a finished job of SLURM is the State of sacct (e.g. COMPLETED)
-  describe("SLURM of server/app/db/jobScheduler.json (aicshud/WHEEL#1051)", ()=>{
+  //a successful SLURM job was judged as failed: the status of a finished job of SLURM is the State of sacct (e.g. COMPLETED)
+  describe("SLURM of server/app/db/jobScheduler.json", ()=>{
     const SLURM = JSON.parse(readFileSync(new URL("../../../app/db/jobScheduler.json", import.meta.url), "utf8")).SLURM;
     it("should not judge a completed job as failed", async ()=>{
       const task = { projectRootDir: "/some/project", jobID: "705862", type: "task" };
@@ -377,7 +377,7 @@ describe("#getStatusCode", ()=>{
     expect(loggerWarnStub.calledWithMatch("return code not available, falling back to job status code")).to.be.true;
   });
 
-  //reproduction for aicshud/WHEEL#1017: when strRt is null (script's own return code is not
+  //reproduction (a canceled job was judged as a normal exit): when strRt is null (script's own return code is not
   //obtainable/trustworthy - e.g. a CCL'd job on Fugaku, once reReturnCode is fixed to stop
   //matching CCL rows), design policy says fall back to the job status code (PC) via
   //isJobFailed(JS, task.jobStatus) rather than a hardcoded -2. A hardcoded -2 wrongly fails
@@ -723,7 +723,7 @@ describe("#registerJob", ()=>{
     expect(addRequestStub.callCount).to.equal(2);
   });
 
-  //aicshud/WHEEL#1068: the request passed with "finished" is rwatchd's internal request, which has an
+  //the request passed with "finished" is rwatchd's internal request, which has an
   //EventEmitter with listeners (functions), so structuredClone() of it threw DataCloneError
   it("should re-check with a new request when the finished request is rwatchd's internal one", async ()=>{
     const firstEmitter = new EventEmitter();
@@ -848,9 +848,9 @@ describe("#registerJob", ()=>{
     }
   });
 
-  //aicshud/WHEEL#1042: the limit is the setting of the remote host (max number of status check
+  //the limit is the setting of the remote host (max number of status check
   //error allowed), which jobScheduler.json does not have
-  it("should use maxStatusCheckError of the remote host setting (aicshud/WHEEL#1042)", async ()=>{
+  it("should use maxStatusCheckError of the remote host setting", async ()=>{
     delete _internal.jobScheduler.dummyJS.maxStatusCheckError;
     hostinfo.maxStatusCheckError = 1;
     const eventEmitter = new EventEmitter();
@@ -967,7 +967,7 @@ describe("#registerJob", ()=>{
     }
   });
 
-  //reproduction for aicshud/WHEEL#1018: stopProject cancels the job (e.g. via pjdel) but has
+  //reproduction: stopProject cancels the job (e.g. via pjdel) but has
   //no way to also stop registerJob()'s background status polling, so a stale poll can still
   //resolve/reject long after the project has been torn down.
   it("should stash jobManagerRequestId and a jobManagerCancel closure on the task", async ()=>{

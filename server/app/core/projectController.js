@@ -37,7 +37,7 @@ const _internal = {
  * accumulated - the 3-point cleanup set shared by every path that tears down a run
  * (natural completion, an external stop, or a fatal dispatch error), consolidated here so
  * every call site releases the same three things instead of each hand-rolling its own
- * subset (aicshud/WHEEL#1022 - removeExecuters/removeTransferrers used to be missing from
+ * subset (removeExecuters/removeTransferrers used to be missing from
  * runDispatcher()'s fatal-error path, leaking stale executer/transferrer map entries that a
  * subsequent run attempt could otherwise reuse).
  * @param {string} projectRootDir - project's root path
@@ -85,7 +85,7 @@ async function updateProjectState(projectRootDir, state) {
  */
 async function cleanProject(projectRootDir, targetDir) {
   //cleanProject is the only operation accepted while holding. the monitoring of the jobs
-  //left by the previous server process is stopped (aicshud/WHEEL#1041)
+  //left by the previous server process is stopped
   if (!targetDir) {
     await _internal.cancelHoldingJobs(projectRootDir);
   }
@@ -113,7 +113,8 @@ async function stopProject(projectRootDir, reasonState) {
     await rootDispatcher.remove();
     _internal.rootDispatchers.delete(projectRootDir);
   }
-  //deliberately do NOT discard pending deferred remote cleanups here (aicshud/WHEEL#1021):
+  //deliberately do NOT discard pending deferred remote cleanups here (discarding them leaked
+  //the files on the remote host forever):
   //an entry means a not-yet-executed downstream task may still need the preserved
   //remote-symlink target file on resume, and there is no way to safely tell from here
   //whether that consumer has already run. Leave the registry as-is so a later natural
@@ -158,7 +159,7 @@ async function runProject(projectRootDir) {
   //pause()), that caller already owns this teardown once its own await on remove() finishes -
   //doing it again here races it, since start() now resolves as soon as pause() emits "stop",
   //well before its still-in-flight nested job cancellation is done using these same SSH
-  //connections (aicshud/WHEEL#1020).
+  //connections (job cancel of nested loops failed with "ssh instance is not registered").
   if (!rootDispatcher.stoppedExternally) {
     await _internal.runDeferredCleanups(projectRootDir);
     _internal.releaseRuntimeResources(projectRootDir);

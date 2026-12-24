@@ -7,7 +7,7 @@ describe("snackbar in the store", ()=>{
   });
 
   /**
-  aicshud/WHEEL#1070
+  (an error just after the start of a run disappeared in about 3 seconds)
   a message shown for a limited time is replaced by an error message (shown until closed);
   the timer of the first message must not close the error message
    */

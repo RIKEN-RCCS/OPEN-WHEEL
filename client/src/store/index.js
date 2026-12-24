@@ -204,7 +204,7 @@ export default new Vuex.Store({
       }
       const { message, timeout } = context.state.snackbarQueue.shift();
       //the new message replaces the current one, so the current one's timer must not close it
-      //(aicshud/WHEEL#1070)
+      //(an error just after the start of a run disappeared in about 3 seconds)
       clearSnackbarTimer();
       //v-snackbar's timeout is not working at this moment
       //so we add folloing workaround

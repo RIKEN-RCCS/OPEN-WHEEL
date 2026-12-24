@@ -594,7 +594,7 @@ describe("remote host", ()=>{
 
     /**
      * The connection check of a password-authenticated host opens only one password dialog
-     * when the remote host management dialog is opened from the workflow screen (aicshud/WHEEL#1061).
+     * when the remote host management dialog is opened from the workflow screen (two dialogs were opened before).
      */
     it("ワークフロー画面から開いたリモートホスト設定で接続確認をすると、パスワード入力ダイアログが1つだけ開くことを確認", ()=>{
       const PW_LABEL = `pw_${Math.random().toString(36)

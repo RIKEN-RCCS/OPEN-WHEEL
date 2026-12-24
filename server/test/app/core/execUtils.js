@@ -46,7 +46,7 @@ describe("#setTaskState", ()=>{
     expect(ee.emit.secondCall.args).to.deep.equal(["componentStateChanged", task]);
   });
 
-  //reproduction for aicshud/WHEEL#1019: a task completion that arrives after the project has
+  //reproduction: a task completion that arrives after the project has
   //already been torn down (eventEmitters.delete(projectRootDir) already ran) must not crash -
   //there is simply no one left to notify.
   it("should not throw if eventEmitters has no entry for the project (project already torn down)", async ()=>{

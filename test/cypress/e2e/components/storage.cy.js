@@ -191,7 +191,7 @@ describe("components", ()=>{
   構成要素の機能確認
   clean component実行
   試験確認内容：最新の保存状態に戻っていることを確認
-  skip:issue#948
+  skip: clean ボタンで最新の保存状態に戻らない不具合のため
      */
     it("構成要素の機能確認-clean component実行-最新の保存状態に戻っていることを確認", ()=>{
       cy.createComponent(DEF_COMPONENT_STORAGE, STORAGE_NAME_0, 501, 500);
@@ -327,9 +327,9 @@ describe("components", ()=>{
   ファイル操作エリア
   新規ディレクトリ作成時のバリデーション
   試験確認内容：不正な名前を入力した場合にOKボタンが非活性のままであることを確認
-  issue#972
+  (以前は validation に通らなくても OK ボタンが押せた)
      */
-    it("ファイル操作エリア-新規ディレクトリ作成-不正な名前ではOKボタンが非活性のままであることを確認(issue#972)", ()=>{
+    it("ファイル操作エリア-新規ディレクトリ作成-不正な名前ではOKボタンが非活性のままであることを確認", ()=>{
       cy.createComponent(DEF_COMPONENT_STORAGE, STORAGE_NAME_0, 501, 500);
       cy.get("[data-cy=\"component_property-directory_path-text_field\"]").type(wheelPath);
       cy.get("[data-cy=\"file_browser-new_dir-btn\"]").click({ force: true });

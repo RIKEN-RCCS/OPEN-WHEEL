@@ -181,7 +181,7 @@ describe("components", ()=>{
   構成要素の機能確認
   clean component実行
   試験確認内容：最新の保存状態に戻っていることを確認
-  skip:issue#948
+  skip: clean ボタンで最新の保存状態に戻らない不具合のため
      */
     it("構成要素の機能確認-clean component実行-最新の保存状態に戻っていることを確認", ()=>{
       cy.createComponent(DEF_COMPONENT_WHILE, WHILE_NAME_0, 501, 500);

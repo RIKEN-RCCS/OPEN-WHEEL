@@ -783,7 +783,7 @@ describe("UT for Dispatcher class", function () {
       expect(validate(for0Json)).to.be.true;
     });
 
-    it("should auto-escalate the instance directory separator to \"__\" instead of overwriting an existing sibling component (issue #971)", async ()=>{
+    it("should auto-escalate the instance directory separator to \"__\" instead of overwriting an existing sibling component", async ()=>{
       await updateComponentProperty(projectRootDir, for0.ID, "start", 0);
       await updateComponentProperty(projectRootDir, for0.ID, "end", 2);
       await updateComponentProperty(projectRootDir, for0.ID, "step", 1);
@@ -1005,8 +1005,7 @@ describe("UT for Dispatcher class", function () {
       expect(fs.statSync(path.resolve(projectRootDir, `${while0.name}_2`)).isDirectory()).to.be.true;
       expect(fs.existsSync(path.resolve(projectRootDir, `${while0.name}_3`))).to.be.false;
     });
-    //reproduction test for issue #976
-    //"whileコンポーネントのloop条件が機能しない" (while component's loop condition set by
+    //reproduction test: while component's loop condition set by
     //a JavaScript expression does not work)
     //repro steps: 1. set while component's loop condition with a JavaScript expression
     //2. try to run the project
@@ -1412,8 +1411,8 @@ describe("UT for Dispatcher class", function () {
         expect(fs.existsSync(path.resolve(projectRootDir, "for0_2", "skip_dir"))).to.be.false;
       });
     });
-    //aicshud/WHEEL#1053: a name without "/" matches at any level, as in .gitignore
-    describe("while component with skipCopy of a file in a lower component (aicshud/WHEEL#1053)", ()=>{
+    //skipCopy did not work for a file in a lower component: a name without "/" matches at any level, as in .gitignore
+    describe("while component with skipCopy of a file in a lower component", ()=>{
       let while0;
       let task0;
       beforeEach(async ()=>{
@@ -1605,12 +1604,12 @@ describe("UT for Dispatcher class", function () {
     });
   });
 
-  //reproduction for aicshud/WHEEL#1019: a stale component-state update that arrives after
+  //reproduction: a stale component-state update that arrives after
   //the project has already been torn down (eventEmitters.delete(projectRootDir) already ran,
   //e.g. via a late-resolving job-status poll or remote command) must not crash - there is
   //simply no one left to notify.
   //cleanupFlag is a number (0: remove files, 1: keep files, 2: same as parent)
-  describe("cleanupFlag of the workflow (aicshud/WHEEL#1039)", ()=>{
+  describe("cleanupFlag of the workflow (\"same as parent\" did not inherit \"remove files\" of the parent)", ()=>{
     /**
      * dispatcher of the root workflow whose cleanupFlag is the given value
      * @param {number} cleanupFlag - cleanupFlag of the root workflow
@@ -1656,7 +1655,7 @@ describe("UT for Dispatcher class", function () {
     });
   });
 
-  describe("#_setComponentState (aicshud/WHEEL#1019)", ()=>{
+  describe("#_setComponentState after the project is torn down", ()=>{
     it("should not throw when eventEmitters has no entry for the project (project already torn down)", async ()=>{
       const projectJson = await fs.readJson(path.resolve(projectRootDir, projectJsonFilename));
       const DP = new Dispatcher(projectRootDir, rootWF.ID, projectRootDir, "dummy start time", projectJson.componentPath, {}, "");
@@ -1667,12 +1666,13 @@ describe("UT for Dispatcher class", function () {
     });
   });
 
-  //reproduction for aicshud/WHEEL#1027: same class of bug as #1019, found by auditing the rest
-  //of this file after confirming a live "TypeError: Cannot read properties of undefined
-  //(reading 'emit')" crash from _dispatchTask on real Fugaku hardware during aicshud/WHEEL#1024's
-  //investigation (a late-resolving task dispatch racing project teardown). _delegate and
+  //reproduction: same class of bug as the #_setComponentState one above (unguarded
+  //eventEmitters.emit()), found by auditing the rest of this file after confirming a live
+  //"TypeError: Cannot read properties of undefined (reading 'emit')" crash from _dispatchTask on
+  //real Fugaku hardware while investigating an error on restart in the Genkai OoD environment
+  //(a late-resolving task dispatch racing project teardown). _delegate and
   //_viewerHandler have the identical unguarded pattern.
-  describe("#_dispatchTask (aicshud/WHEEL#1027)", ()=>{
+  describe("#_dispatchTask after the project is torn down", ()=>{
     let task;
     beforeEach(async ()=>{
       task = await createNewComponent(projectRootDir, projectRootDir, "task", { x: 10, y: 10 });
@@ -1691,7 +1691,7 @@ describe("UT for Dispatcher class", function () {
     });
   });
 
-  describe("#_delegate (aicshud/WHEEL#1027)", ()=>{
+  describe("#_delegate after the project is torn down", ()=>{
     let subWorkflow;
     beforeEach(async ()=>{
       subWorkflow = await createNewComponent(projectRootDir, projectRootDir, "workflow", { x: 10, y: 10 });
@@ -1708,7 +1708,7 @@ describe("UT for Dispatcher class", function () {
     });
   });
 
-  describe("#_viewerHandler (aicshud/WHEEL#1027)", ()=>{
+  describe("#_viewerHandler after the project is torn down", ()=>{
     it("should not throw when eventEmitters has no entry for the project (project already torn down)", async ()=>{
       const viewer = await createNewComponent(projectRootDir, projectRootDir, "viewer", { x: 10, y: 10 });
       const updatedViewer = await fs.readJson(path.resolve(projectRootDir, viewer.name, componentJsonFilename));
@@ -1721,12 +1721,12 @@ describe("UT for Dispatcher class", function () {
     });
   });
 
-  //reproduction for aicshud/WHEEL#1020: start()'s promise must record that it settled via an
+  //reproduction: start()'s promise must record that it settled via an
   //external stop (pause()/remove(), e.g. from stopProject()) rather than natural completion,
-  //so callers (runProject()) can tell not to also run their own teardown - see #1020's
-  //investigation for why racing that teardown disconnects SSH out from under stopProject()'s
-  //still-in-flight nested job cancellation.
-  describe("#start stoppedExternally flag (aicshud/WHEEL#1020)", ()=>{
+  //so callers (runProject()) can tell not to also run their own teardown - racing that
+  //teardown disconnected SSH out from under stopProject()'s still-in-flight nested job
+  //cancellation (the cancel failed with "ssh instance is not registered").
+  describe("#start stoppedExternally flag", ()=>{
     it("should set stoppedExternally and resolve when stopped via remove() (what stopProject() actually calls) before any component is dispatched", async ()=>{
       const projectJson = await fs.readJson(path.resolve(projectRootDir, projectJsonFilename));
       const DP = new Dispatcher(projectRootDir, rootWF.ID, projectRootDir, "dummy start time", projectJson.componentPath, {}, "");
@@ -1734,7 +1734,7 @@ describe("UT for Dispatcher class", function () {
       await DP.remove();
       const state = await startPromise;
       expect(DP.stoppedExternally).to.be.true;
-      //aicshud/WHEEL#1028: start() must resolve with "stopped" (the documented state for an
+      //start() must resolve with "stopped" (the documented state for an
       //externally-stopped project), not "finished" - see #_getState below.
       expect(state).to.equal("stopped");
     });
@@ -1746,7 +1746,7 @@ describe("UT for Dispatcher class", function () {
       expect(DP.stoppedExternally).to.not.be.true;
     });
 
-    //reproduction for aicshud/WHEEL#1028: pause() alone (as opposed to remove(), which
+    //reproduction: pause() alone (as opposed to remove(), which
     //stopProject() calls) must NOT set stoppedExternally - _jumpHandler's "break" handling
     //calls pause() directly as part of a normal, successful in-workflow loop exit, which is
     //not an external stop and must not be reported as "stopped" (see the #Break tests, which
@@ -1762,16 +1762,16 @@ describe("UT for Dispatcher class", function () {
     });
   });
 
-  //reproduction for aicshud/WHEEL#1028: _getState() never returned "stopped", the documented
+  //reproduction: _getState() never returned "stopped", the documented
   //state for an externally-stopped project (documentMD/user_guide/_reference/3_workflow_screen/
-  //1_graphview.md), even though start()'s onStop handler sets stoppedExternally (aicshud/
-  //WHEEL#1020) specifically to record this case. Currently masked at the whole-project level
+  //1_graphview.md), even though start()'s onStop handler sets stoppedExternally
+  //specifically to record this case. Currently masked at the whole-project level
   //because onStopProject() unconditionally force-overwrites the project state to "stopped"
   //afterward - but runProject() also writes _getState()'s (wrong) return value straight to the
   //root workflow component's own cmp.wheel.json, so that component's own recorded state was
   //still wrong ("finished"/"failed"/"unknown") even though the project overall correctly showed
   //"stopped".
-  describe("#_getState (aicshud/WHEEL#1028)", ()=>{
+  describe("#_getState", ()=>{
     it("should return 'stopped' when the dispatcher was stopped externally and no component failed or is unknown", async ()=>{
       const projectJson = await fs.readJson(path.resolve(projectRootDir, projectJsonFilename));
       const DP = new Dispatcher(projectRootDir, rootWF.ID, projectRootDir, "dummy start time", projectJson.componentPath, {}, "");
@@ -1779,7 +1779,7 @@ describe("UT for Dispatcher class", function () {
       expect(DP._getState()).to.equal("stopped");
     });
 
-    //issue #1000 already established that a task-failure-triggered project abort must report
+    //an earlier fix (prj.wheel.json was git-added after a failure) already established that a task-failure-triggered project abort must report
     //"failed", not "stopped" - the "taskStateChanged" listener in handlers/projectController.js
     //aborts the rest of the project by calling stopProject(projectRootDir, task.state), which
     //sets hasFailedComponent/hasUnknownComponent (via setStateFlag()) *before* remove() runs -

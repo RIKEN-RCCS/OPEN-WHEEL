@@ -362,7 +362,7 @@ async function runDispatcher(clientID, projectRootDir, ack) {
     ee.on("taskStateChanged", (task)=>{
       //sending the list walks the whole project directory and can take a while. Do not make the abort
       //below wait for it, or the dispatcher keeps dispatching the tasks after the failed one meanwhile
-      //(aicshud/WHEEL#1069). sendTaskStateList never rejects (it logs its own errors).
+      //(a task after a failed task could be dispatched). sendTaskStateList never rejects (it logs its own errors).
       _internal.sendTaskStateList(projectRootDir);
       if (task.ignoreFailure === true || !["failed", "unknown"].includes(task.state)) {
         return;
@@ -373,7 +373,7 @@ async function runDispatcher(clientID, projectRootDir, ack) {
         //completion (unblocked by stopProject()) already concludes and stages the correct,
         //more specific outcome ("failed"/"unknown"). Forcing "stopped" here used to race
         //with and clobber that correct state, leaving prj.wheel.json incorrectly staged
-        //(issue #1000). pass the failing task's state through so the dispatcher records it
+        //(prj.wheel.json was git-added after a failure). pass the failing task's state through so the dispatcher records it
         //before being torn down, instead of racing the "taskCompleted" event for it.
         await stopProject(projectRootDir, task.state);
       }).catch((err)=>{
@@ -412,13 +412,13 @@ async function runDispatcher(clientID, projectRootDir, ack) {
     await updateProjectState(projectRootDir, "failed");
     //runProject() (core/projectController.js) owns releaseRuntimeResources() (removeSsh/
     //removeExecuters/removeTransferrers) on every non-throwing exit (natural completion or
-    //external stop, aicshud/WHEEL#1020) - only do it here as a safety net for the case where
+    //external stop) - only do it here as a safety net for the case where
     //runProject() threw before ever reaching its own cleanup (e.g. rootDispatcher.start()
     //itself rejected). Doing this unconditionally in a shared `finally` below used to always
     //fire on every exit path, including the external-stop one - racing stopProject()'s own
     //still-in-flight teardown of the very same SSH connections. This used to call removeSsh()
     //alone, leaking stale removeExecuters()/removeTransferrers() entries on this path
-    //(aicshud/WHEEL#1022) - use the same 3-point cleanup every other exit path uses instead.
+    //- use the same 3-point cleanup every other exit path uses instead.
     releaseRuntimeResources(projectRootDir);
     removeAllJWTServerPassphrase(projectRootDir);
     ack(err);
@@ -548,8 +548,8 @@ export async function onCleanComponent(clientID, projectRootDir, targetComponent
 
 /**
  * reconnect SSH to every remotehost this project still has pending deferred cleanups for,
- * run them, then disconnect again (aicshud/WHEEL#1023).
- * stopProject() (aicshud/WHEEL#1020/#1021) unconditionally disconnects every SSH connection
+ * run them, then disconnect again.
+ * stopProject() unconditionally disconnects every SSH connection
  * on stop, but deliberately leaves deferredCleanupRegistry populated - a not-yet-executed
  * downstream task may still need the preserved remote-symlink target file if the project is
  * resumed. If the user cleans the project instead of resuming it, that entry never gets a
@@ -729,7 +729,7 @@ export async function onProjectOperation(clientID, projectRootDir, operation, ac
  * a client opened the workflow screen of the project (socket.io connection with projectRootDir).
  * if the project is holding, the monitoring of the jobs left by the previous server process is
  * resumed with this client, so that the password or passphrase of the remote host can be asked
- * to it. the clients are updated when the project leaves holding (aicshud/WHEEL#1041)
+ * to it. the clients are updated when the project leaves holding
  * @param {string} clientID - socket.io ID of the client
  * @param {string} projectRootDir - project's root path
  */
