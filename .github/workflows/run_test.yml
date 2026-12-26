@@ -71,12 +71,7 @@ jobs:
           npm run ${{ inputs.coverage && 'testCoverage' || 'test' }} 2>&1 | tee /tmp/ut-output.log
       - name: Compare the coverage with that of the base
         if: inputs.coverage && github.event_name == 'pull_request'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR: ${{ github.event.pull_request.number }}
-        run: |
-          ALLOW_DECREASE=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/labels" -q 'any(.[]; .name == "coverage-decrease-ok")') \
-            node .github/scripts/coverageGate.mjs server/coverage/coverage-summary.json server-ut
+        run: node .github/scripts/coverageGate.mjs server/coverage/coverage-summary.json server-ut
       - uses: actions/upload-artifact@v4
         if: inputs.coverage
         with:

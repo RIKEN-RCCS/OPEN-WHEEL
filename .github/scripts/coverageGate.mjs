@@ -3,7 +3,6 @@
 // the result of the base which storeCoverage.sh kept in the branch coverage-data is used, or that of its newest
 // ancestor which has one
 // usage: node .github/scripts/coverageGate.mjs <coverage-summary.json of the pull request> <directory in coverage-data>
-// set ALLOW_DECREASE=true to report an increase without failing
 // set MAX_INCREASE=<number> to accept an increase up to it (for a coverage which varies from run to run)
 import fs from "node:fs";
 import { execFileSync } from "node:child_process";
@@ -116,10 +115,6 @@ const main = async (headFile, dir) => {
     return;
   }
   const message = `the tests of ${dir} leave more ${increased.join(" and ")} unrun than those of the base`;
-  if (process.env.ALLOW_DECREASE === "true") {
-    console.log(`::warning::${message} (allowed by the label coverage-decrease-ok of the pull request)`);
-    return;
-  }
   console.log(`::error::${message}`);
   process.exitCode = 1;
 };

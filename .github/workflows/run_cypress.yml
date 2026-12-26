@@ -72,13 +72,9 @@ jobs:
       - name: Compare the coverage with that of the base
         if: inputs.coverage && github.event_name == 'pull_request'
         env:
-          GH_TOKEN: ${{ github.token }}
-          PR: ${{ github.event.pull_request.number }}
           #the coverage of the server varies a little from run to run (asynchronous processing)
           MAX_INCREASE: "20"
-        run: |
-          ALLOW_DECREASE=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/labels" -q 'any(.[]; .name == "coverage-decrease-ok")') \
-            node .github/scripts/coverageGate.mjs test/coverage-output/report/coverage-summary.json e2e
+        run: node .github/scripts/coverageGate.mjs test/coverage-output/report/coverage-summary.json e2e
       - uses: actions/upload-artifact@v4
         if: inputs.coverage
         with:

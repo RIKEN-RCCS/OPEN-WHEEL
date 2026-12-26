@@ -25,7 +25,6 @@ main への PR では、`.github/workflows/ci.yml` が、サーバのユニッ�
 - base のテストは再実行しません。PR が main にマージされると、`coverage_store.yml` が、その PR の CI で測った値を `coverage-data` ブランチに保存します(`server-ut/<コミット>.json`、`e2e/<コミット>.json`)。PR は、base かその祖先のうち、値が保存されている最も新しいコミットと比べます。`coverage-data` ブランチがまだ無いときや、値が見つからないときは、警告を出して通します。
 - 値を保存するのは、PR の内容がマージコミットと同じ(PR が main の最新に追従していた)場合だけです。
 - E2E のサーバ側のカバレッジは、非同期の処理のために実行ごとに少し揺れるため、それぞれ 20 までの増加は許容します(`run_cypress.yml` の `MAX_INCREASE`)。
-- 増加を認めるときは、PR に `coverage-decrease-ok` ラベルを付けて、失敗したジョブを再実行します。
 - マージの可否は `ci-ok` ジョブだけで判断します(リポジトリの ruleset で required status check に指定します)。`ci-ok` は、すべてのジョブが成功したときだけ成功します。
 - 計測したレポート(HTML)は、CI の artifact `coverage-e2e-report` から取得できます。
 
