@@ -5,8 +5,16 @@ on:
       - '**'
       - '!main'
       - '!maintenance*'
+  #pull requests to main run this through ci.yml
+  workflow_call:
+    inputs:
+      coverage:
+        description: measure the coverage and compare it with that of the base
+        type: boolean
+        default: false
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  #a fixed name: in a call from ci.yml, github.workflow is that of ci.yml
+  group: run-ut-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   test:
@@ -48,6 +56,9 @@ jobs:
           }]' > ~/.wheel/remotehost.json
       - run: cat ~/.wheel/remotehost.json
       - uses: actions/checkout@v4
+        with:
+          #the commits of the base are needed to find its stored coverage
+          fetch-depth: ${{ inputs.coverage && 30 || 1 }}
       - name: Use Node.js ${{ matrix.node-version }}
         uses: actions/setup-node@v4
         with:
@@ -57,7 +68,19 @@ jobs:
         working-directory: ./server
         run: |
           set -o pipefail
-          npm run test 2>&1 | tee /tmp/ut-output.log
+          npm run ${{ inputs.coverage && 'testCoverage' || 'test' }} 2>&1 | tee /tmp/ut-output.log
+      - name: Compare the coverage with that of the base
+        if: inputs.coverage && github.event_name == 'pull_request'
+        env:
+          #the coverage of a few tests varies a little from run to run (asynchronous processing)
+          MAX_INCREASE: "5"
+        run: node .github/scripts/coverageGate.mjs server/coverage/coverage-summary.json server-ut
+      - uses: actions/upload-artifact@v4
+        if: inputs.coverage
+        with:
+          name: coverage-server-ut
+          path: server/coverage/coverage-summary.json
+          retention-days: 30
       - name: Summarize UT results
         if: always()
         run: |
@@ -103,7 +126,8 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           echo "DEBUG: step summary write exit code: $?, file now has $(wc -l < "$GITHUB_STEP_SUMMARY") lines"
   backup:
-    if: github.repository == 'RIKEN-RCCS/OPEN-WHEEL'
+    #only for a push: in a call from ci.yml (pull request), github.ref_name is not a branch
+    if: github.repository == 'RIKEN-RCCS/OPEN-WHEEL' && github.event_name == 'push'
     needs: ["test"]
     runs-on: ubuntu-latest
     steps:

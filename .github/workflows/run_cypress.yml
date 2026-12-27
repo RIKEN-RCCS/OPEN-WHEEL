@@ -5,6 +5,13 @@ on:
       - '**'
       - '!main'
       - '!maintenance*'
+  #pull requests to main run this through ci.yml
+  workflow_call:
+    inputs:
+      coverage:
+        description: measure the coverage and compare it with that of the base (test/coverage-tools/README.md)
+        type: boolean
+        default: false
 jobs:
   cypress-run:
     env:
@@ -16,6 +23,10 @@ jobs:
       CYPRESS_WHEEL_TEST_PORT: ${{ secrets.WHEEL_TEST_PORT }}
       CYPRESS_WHEEL_TEST_USER: ${{ secrets.WHEEL_TEST_USER }}
       CYPRESS_WHEEL_PATH: '/root'
+      #collect the coverage of the client in the tests (test/cypress/support/coverage.js)
+      CYPRESS_COVERAGE: ${{ inputs.coverage && 'true' || '' }}
+      #compose.coverage.yml builds WHEEL instrumented for the coverage
+      COMPOSE_FILE: ${{ inputs.coverage && 'compose.yml:compose.coverage.yml' || 'compose.yml' }}
     runs-on: ubuntu-latest
     strategy:
       matrix:
@@ -24,6 +35,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          #the commits of the base are needed to find its stored coverage
+          fetch-depth: ${{ inputs.coverage && 30 || 1 }}
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
@@ -51,6 +65,28 @@ jobs:
       - name: Run E2E tests with mock server
         working-directory: test
         run: npm run test:e2e:mock:run:sequential
+      - name: Collect the coverage
+        if: inputs.coverage
+        working-directory: test
+        run: bash coverage-tools/collect.sh
+      - name: Compare the coverage with that of the base
+        if: inputs.coverage && github.event_name == 'pull_request'
+        env:
+          #the coverage of the server varies a little from run to run (asynchronous processing)
+          MAX_INCREASE: "10"
+        run: node .github/scripts/coverageGate.mjs test/coverage-output/report/coverage-summary.json e2e
+      - uses: actions/upload-artifact@v4
+        if: inputs.coverage
+        with:
+          name: coverage-e2e
+          path: test/coverage-output/report/coverage-summary.json
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        if: inputs.coverage
+        with:
+          name: coverage-e2e-report
+          path: test/coverage-output/report
+          retention-days: 7
       - name: Collect container logs on failure
         if: failure()
         run: |

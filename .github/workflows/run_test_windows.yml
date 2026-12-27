@@ -5,8 +5,11 @@ on:
       - '**'
       - '!main'
       - '!maintenance*'
+  #pull requests to main run this through ci.yml
+  workflow_call:
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  #a fixed name: in a call from ci.yml, github.workflow is that of ci.yml
+  group: run-ut-windows-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   test:

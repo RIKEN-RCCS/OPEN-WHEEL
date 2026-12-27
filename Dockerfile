@@ -53,6 +53,8 @@ WORKDIR /usr/src/
 COPY common common
 COPY client client
 WORKDIR /usr/src/client
+# WHEEL_COVERAGE=1 builds a client instrumented for code coverage (test/coverage-tools/README.md)
+ARG WHEEL_COVERAGE=
 RUN npm run build
 
 # dev image: full source (server incl. test, client) + prebuilt client, for compose.dev.yml

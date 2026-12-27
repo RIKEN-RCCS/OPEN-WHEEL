@@ -143,7 +143,7 @@ export default [
     arrowParens: true
   }),
   {
-    ignores: ["node_modules/", "server/app/public/", "documentMD/", "server/app/db/version.json"]
+    ignores: ["node_modules/", "server/app/public/", "documentMD/", "server/app/db/version.json", "server/coverage/", "test/coverage-output/"]
   },
   {
     files: ["client/**/*.js", "client/**/*.vue"],

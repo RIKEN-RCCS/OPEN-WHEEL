@@ -1,0 +1,24 @@
+#keep the coverage which ci.yml measured for a pull request merged into main in the branch coverage-data,
+#as the base of the next pull requests (.github/scripts/storeCoverage.sh)
+name: store coverage data
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+  pull-requests: read
+concurrency:
+  group: coverage-store
+jobs:
+  store:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 30
+      - run: bash .github/scripts/storeCoverage.sh
+        env:
+          GH_TOKEN: ${{ github.token }}

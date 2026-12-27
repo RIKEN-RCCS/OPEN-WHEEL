@@ -35,3 +35,4 @@ test/cypress/e2e/gfarm/gfarm-e2e.env
 test/cypress/downloads
 !test/wheel_config_auth/remotehost.json
 !test/wheel_config_auth/projectList.json
+test/coverage-output
