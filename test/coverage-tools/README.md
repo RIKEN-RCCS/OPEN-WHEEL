@@ -24,7 +24,7 @@ npm run test:e2e:coverage -- --spec cypress/e2e/home.cy.js   # 一部のテス�
 main への PR では、`.github/workflows/ci.yml` が、サーバのユニットテスト(Linux、c8)と、モックを使う E2E テストのカバレッジを測ります。テストで実行されなかった行(lines)か分岐(branches)の数が base より増えていたら、そのジョブが失敗します(`.github/scripts/coverageGate.mjs`)。割合ではなく数で比べるのは、テストで実行されていたコードを削除すると、テストされないコードが増えていなくても割合が下がるためです。テストの無いコードを追加したり、コードを残したままテストを削除(または skip)したりすると、数が増えます。
 - base のテストは再実行しません。PR が main にマージされると、`coverage_store.yml` が、その PR の CI で測った値を `coverage-data` ブランチに保存します(`server-ut/<コミット>.json`、`e2e/<コミット>.json`)。PR は、base かその祖先のうち、値が保存されている最も新しいコミットと比べます。`coverage-data` ブランチがまだ無いときや、値が見つからないときは、警告を出して通します。
 - 値を保存するのは、PR の内容がマージコミットと同じ(PR が main の最新に追従していた)場合だけです。
-- E2E のサーバ側のカバレッジは、非同期の処理のために実行ごとに少し揺れるため、それぞれ 20 までの増加は許容します(`run_cypress.yml` の `MAX_INCREASE`)。
+- 非同期の処理のために、カバレッジは実行ごとに少し揺れることがあるため、実行されなかった行と分岐の数の増加を、サーバのユニットテストではそれぞれ 5 まで、E2E ではそれぞれ 10 まで許容します(`run_test.yml` と `run_cypress.yml` の `MAX_INCREASE`)。
 - マージの可否は `ci-ok` ジョブだけで判断します(リポジトリの ruleset で required status check に指定します)。`ci-ok` は、すべてのジョブが成功したときだけ成功します。
 - 計測したレポート(HTML)は、CI の artifact `coverage-e2e-report` から取得できます。
 

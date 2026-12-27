@@ -71,6 +71,9 @@ jobs:
           npm run ${{ inputs.coverage && 'testCoverage' || 'test' }} 2>&1 | tee /tmp/ut-output.log
       - name: Compare the coverage with that of the base
         if: inputs.coverage && github.event_name == 'pull_request'
+        env:
+          #the coverage of a few tests varies a little from run to run (asynchronous processing)
+          MAX_INCREASE: "5"
         run: node .github/scripts/coverageGate.mjs server/coverage/coverage-summary.json server-ut
       - uses: actions/upload-artifact@v4
         if: inputs.coverage

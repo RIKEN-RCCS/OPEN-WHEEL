@@ -73,7 +73,7 @@ jobs:
         if: inputs.coverage && github.event_name == 'pull_request'
         env:
           #the coverage of the server varies a little from run to run (asynchronous processing)
-          MAX_INCREASE: "20"
+          MAX_INCREASE: "10"
         run: node .github/scripts/coverageGate.mjs test/coverage-output/report/coverage-summary.json e2e
       - uses: actions/upload-artifact@v4
         if: inputs.coverage
