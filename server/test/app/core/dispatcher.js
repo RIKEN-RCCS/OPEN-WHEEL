@@ -929,6 +929,81 @@ describe("UT for Dispatcher class", function () {
       expect(validate(ps0Json)).to.be.true;
     });
   });
+  describe("unknown in an instance of a loop or PS (unknown was not passed to the loop or PS)", ()=>{
+    let originalStart;
+
+    /**
+     * make the dispatchers of the given instance directories return "unknown", as when a task inside
+     * became unknown; the other dispatchers run as usual
+     * @param {string[]} unknownInstances - names of the instance directories
+     */
+    function stubInstanceState(unknownInstances) {
+      originalStart = Dispatcher.prototype.start;
+      sinon.stub(Dispatcher.prototype, "start").callsFake(function () {
+        if (unknownInstances.includes(path.basename(this.cwfDir))) {
+          return Promise.resolve("unknown");
+        }
+        return originalStart.call(this);
+      });
+    }
+    afterEach(()=>{
+      sinon.restore();
+    });
+    it("should make the for loop and the project unknown when one of the instances is unknown", async ()=>{
+      const for0 = await createNewComponent(projectRootDir, projectRootDir, "for", { x: 10, y: 10 });
+      await updateComponentProperty(projectRootDir, for0.ID, "start", 0);
+      await updateComponentProperty(projectRootDir, for0.ID, "end", 2);
+      await updateComponentProperty(projectRootDir, for0.ID, "step", 1);
+      projectJson = await fs.readJson(path.resolve(projectRootDir, projectJsonFilename));
+      stubInstanceState([`${for0.name}_1`]);
+      const DP = new Dispatcher(projectRootDir, rootWF.ID, projectRootDir, "dummy start time", projectJson.componentPath, {}, "");
+      expect(await DP.start()).to.equal("unknown");
+      const for0Json = await fs.readJson(path.resolve(projectRootDir, for0.name, componentJsonFilename));
+      expect(for0Json.state).to.equal("unknown");
+      expect(for0Json.numFinished).to.equal(2);
+      expect(for0Json.numFailed).to.equal(1);
+    });
+    it("should make the for loop unknown, not failed, when one instance is failed and another is unknown", async ()=>{
+      const for0 = await createNewComponent(projectRootDir, projectRootDir, "for", { x: 10, y: 10 });
+      await updateComponentProperty(projectRootDir, for0.ID, "start", 0);
+      await updateComponentProperty(projectRootDir, for0.ID, "end", 1);
+      await updateComponentProperty(projectRootDir, for0.ID, "step", 1);
+      projectJson = await fs.readJson(path.resolve(projectRootDir, projectJsonFilename));
+      originalStart = Dispatcher.prototype.start;
+      sinon.stub(Dispatcher.prototype, "start").callsFake(function () {
+        const name = path.basename(this.cwfDir);
+        if (name === `${for0.name}_0`) {
+          return Promise.resolve("failed");
+        }
+        if (name === `${for0.name}_1`) {
+          return Promise.resolve("unknown");
+        }
+        return originalStart.call(this);
+      });
+      const DP = new Dispatcher(projectRootDir, rootWF.ID, projectRootDir, "dummy start time", projectJson.componentPath, {}, "");
+      expect(await DP.start()).to.equal("unknown");
+      const for0Json = await fs.readJson(path.resolve(projectRootDir, for0.name, componentJsonFilename));
+      expect(for0Json.state).to.equal("unknown");
+    });
+    it("should make the PS and the project unknown when one of the instances is unknown", async ()=>{
+      const PS0 = await createNewComponent(projectRootDir, projectRootDir, "PS", { x: 10, y: 10 });
+      await updateComponentProperty(projectRootDir, PS0.ID, "parameterFile", "input.txt.json");
+      await fs.outputFile(path.join(projectRootDir, PS0.name, "input.txt"), "%%KEYWORD1%%");
+      await fs.writeJson(path.join(projectRootDir, PS0.name, "input.txt.json"), {
+        version: 2,
+        target_file: "input.txt",
+        target_param: [{ target: "hoge", keyword: "KEYWORD1", type: "integer", min: 1, max: 3, step: 1, list: "" }]
+      }, { spaces: 4 });
+      projectJson = await fs.readJson(path.resolve(projectRootDir, projectJsonFilename));
+      stubInstanceState([`${PS0.name}_KEYWORD1_2`]);
+      const DP = new Dispatcher(projectRootDir, rootWF.ID, projectRootDir, "dummy start time", projectJson.componentPath, {}, "");
+      expect(await DP.start()).to.equal("unknown");
+      const ps0Json = await fs.readJson(path.resolve(projectRootDir, PS0.name, componentJsonFilename));
+      expect(ps0Json.state).to.equal("unknown");
+      expect(ps0Json.numFinished).to.equal(2);
+      expect(ps0Json.numFailed).to.equal(1);
+    });
+  });
   describe("#Foreach component", ()=>{
     let foreach0;
     beforeEach(async ()=>{
