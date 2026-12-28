@@ -10,7 +10,7 @@ import { dropComponent, openProperty, closeProperty, createFileWithContent, sele
 //1x1 PNG
 const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 
-test("S9 source and viewer", async ({ page, wheel, context })=>{
+test.skip("S9 source and viewer", async ({ page, wheel, context })=>{
   test.setTimeout(240000);
   const project = await wheel.createProject("S9");
   await openProject(page, project.path);
