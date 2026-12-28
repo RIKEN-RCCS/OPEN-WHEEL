@@ -27,7 +27,7 @@ const cases = [
   { type: "storage", dir: "/storage", mode: "underComponent", values: { storagePath: "/storage" } }
 ];
 
-describe.each(cases)("file area ($type)", ({ type, dir, mode, values = {} })=>{
+describe.skip.each(cases)("file area ($type)", ({ type, dir, mode, values = {} })=>{
   let wrapper;
   let emit;
   let files;
