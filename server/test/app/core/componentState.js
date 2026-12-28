@@ -75,6 +75,22 @@ describe("componentState tests", ()=>{
       expect(writeComponentJsonMock.thirdCall.args[2].state).to.equal(state);
     });
 
+    //the result of the condition belongs to the last evaluation, so it is removed with the state
+    it("should remove conditionResult when the state is set to not-started", async ()=>{
+      globMock.resolves([]);
+      readJsonGreedyMock.resolves({ state: "finished", type: "if", conditionResult: true });
+      writeComponentJsonMock.resolves("success");
+      await setComponentStateR("/mock/project/root", "/mock/project/root/if0", "not-started");
+      expect(writeComponentJsonMock.calledOnce).to.be.true;
+      expect(writeComponentJsonMock.firstCall.args[2]).to.not.have.property("conditionResult");
+    });
+    it("should keep conditionResult when the state is set to other than not-started", async ()=>{
+      globMock.resolves([]);
+      readJsonGreedyMock.resolves({ state: "running", type: "if", conditionResult: true });
+      writeComponentJsonMock.resolves("success");
+      await setComponentStateR("/mock/project/root", "/mock/project/root/if0", "finished");
+      expect(writeComponentJsonMock.firstCall.args[2].conditionResult).to.equal(true);
+    });
     it("should skip updating components in ignoreStates", async ()=>{
       const mockProjectRootDir = "/mock/project/root";
       const mockDir = "/mock/project/root/components";

@@ -1130,6 +1130,40 @@ describe("UT for Dispatcher class", function () {
       expect(fs.existsSync(path.resolve(projectRootDir, `${while0.name}__2`))).to.be.true;
     });
   });
+  describe("#If records the result of its condition (which side it went to was not saved)", ()=>{
+    /**
+     * run a project with if0 whose then side is task0 and else side is task1
+     * @param {string} condition - condition of if0
+     * @returns {Promise<object>} - component JSON of if0 after the run
+     */
+    async function runIf(condition) {
+      const if0 = await createNewComponent(projectRootDir, projectRootDir, "if", { x: 10, y: 10 });
+      const task0 = await createNewComponent(projectRootDir, projectRootDir, "task", { x: 10, y: 10 });
+      const task1 = await createNewComponent(projectRootDir, projectRootDir, "task", { x: 10, y: 10 });
+      await updateComponentProperty(projectRootDir, if0.ID, "condition", condition);
+
+      for (const task of [task0, task1]) {
+        await updateComponentProperty(projectRootDir, task.ID, "script", scriptName);
+        await fs.outputFile(path.join(projectRootDir, task.name, scriptName), scriptPwd);
+      }
+      await addLink(projectRootDir, if0.ID, task0.ID);
+      await addLink(projectRootDir, if0.ID, task1.ID, true);
+      projectJson = await fs.readJson(path.resolve(projectRootDir, projectJsonFilename));
+      const DP = new Dispatcher(projectRootDir, rootWF.ID, projectRootDir, "dummy start time", projectJson.componentPath, {}, "");
+      expect(await DP.start()).to.equal("finished");
+      return fs.readJson(path.resolve(projectRootDir, if0.name, componentJsonFilename));
+    }
+    it("should write conditionResult true when it went to the then side", async ()=>{
+      const if0Json = await runIf("true");
+      expect(if0Json.state).to.equal("finished");
+      expect(if0Json.conditionResult).to.equal(true);
+    });
+    it("should write conditionResult false when it went to the else side", async ()=>{
+      const if0Json = await runIf("(()=>{return false})()");
+      expect(if0Json.state).to.equal("finished");
+      expect(if0Json.conditionResult).to.equal(false);
+    });
+  });
   describe("#Break", ()=>{
     let for0;
     let task0;
