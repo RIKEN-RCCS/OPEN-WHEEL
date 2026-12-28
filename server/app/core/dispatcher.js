@@ -741,6 +741,9 @@ class Dispatcher extends EventEmitter {
     this.setEnv(component);
     const condition = await evalCondition(this.projectRootDir, component.condition, childDir, component.env);
     logDebug(this.projectRootDir, `${this.cwfDir}/${component.name}`, "condition check result=", condition);
+    //which side it went to (true: then, false: else), written with the state below. it is needed
+    //to follow the same side when the finished if is passed again in a re-run
+    component.conditionResult = Boolean(condition);
     await this._addNextComponent(component, !condition);
     await this._setComponentState(component, "finished");
   }
