@@ -653,7 +653,7 @@ describe("git operator UT", function () {
         expect(await isLFS(testDirRoot, "foo")).to.be.false;
       });
     });
-    describe("#getUnsavedFiles (issue #998 - script execute permission)", ()=>{
+    describe("#getUnsavedFiles (script execute permission: clean after a run always asked to save the executed script)", ()=>{
       it("should not report a task's script as unsaved when WHEEL only added the execute permission before running it", async ()=>{
         const scriptFile = path.resolve(testDirRoot, "script.sh");
         await fs.outputFile(scriptFile, "#!/bin/bash\necho hello\n");

@@ -298,7 +298,7 @@ export function registerJob(hostinfo, task) {
 
 /**
  * stop watching a job's status that registerJob() started polling for
- * (aicshud/WHEEL#1018 - e.g. after stopProject has confirmed the job itself is canceled)
+ * (e.g. after stopProject has confirmed the job itself is canceled; the polling went on before)
  * @param {object} task - task component instance, as passed to registerJob()
  */
 export function cancelJobStatusCheck(task) {

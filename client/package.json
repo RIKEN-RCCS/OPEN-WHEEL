@@ -11,6 +11,7 @@
   "devDependencies": {
     "sass": "1.93.2",
     "vite": "^7.1.12",
+    "vite-plugin-istanbul": "^9.0.1",
     "vite-plugin-vue-devtools": "^8.0.3"
   },
   "dependencies": {
@@ -29,8 +30,8 @@
     "viewerjs": "^1.11.7",
     "vite-plugin-vuetify": "^2.1.2",
     "vue": "^3.5.22",
-    "vue-zoomable": "^1.0.0",
     "vue-router": "^4.6.3",
+    "vue-zoomable": "^1.0.0",
     "vuetify": "^3.10.8",
     "vuex": "^4.1.0"
   }

@@ -1,0 +1,6 @@
+{
+  "all": true,
+  "include": ["app/**"],
+  "reporter": ["text-summary", "json-summary", "html"],
+  "report-dir": "coverage"
+}

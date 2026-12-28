@@ -1,0 +1,22 @@
+#override of compose.yml for code coverage (coverage-tools/README.md):
+#  docker compose -f compose.yml -f compose.coverage.yml up -d --build ...
+#builds the client instrumented by istanbul and records the V8 coverage of the WHEEL server
+services:
+  wheel_release_test:
+    build:
+      args:
+        WHEEL_COVERAGE: "1"
+    image: wheel_e2e_test_coverage
+    environment:
+      NODE_V8_COVERAGE: /wheel-coverage/server
+      NODE_OPTIONS: --require /wheel-coverage-tools/flushOnSignal.cjs
+    volumes:
+      - "./coverage-tools:/wheel-coverage-tools:ro"
+
+  wheel_auth:
+    image: wheel_e2e_test_coverage
+    environment:
+      NODE_V8_COVERAGE: /wheel-coverage/server
+      NODE_OPTIONS: --require /wheel-coverage-tools/flushOnSignal.cjs
+    volumes:
+      - "./coverage-tools:/wheel-coverage-tools:ro"

@@ -153,7 +153,7 @@ describe("senders UT", ()=>{
       await fs.remove(testDirRoot);
     });
 
-    //aicshud/WHEEL#1056: sendTaskStateList did not wait for the directory walk (klaw) and did not
+    //an exception was not handled when a directory disappeared during the walk: sendTaskStateList did not wait for the directory walk (klaw) and did not
     //handle its errors
     describe("#sendTaskStateList", ()=>{
       it("should send taskStateList before the returned promise is resolved", async ()=>{

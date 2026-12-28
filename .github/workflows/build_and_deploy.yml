@@ -16,7 +16,7 @@ jobs:
       DOCKER_CONTAINER_NAME: ${{ vars.DOCKER_CONTAINER_NAME }}
       DOCKER_PASSWORD: ${{ secrets.DOCKER_PASSWORD }}
       BRANCH_NAME: ${{ github.ref_name }}
-    #setup-apptainer installs apptainer's .deb which depends on libfuse3-3, not installable on ubuntu-26.04 (ubuntu-latest). (aicshud/WHEEL#1036)
+    #setup-apptainer installs apptainer's .deb which depends on libfuse3-3, not installable on ubuntu-26.04 (ubuntu-latest), so the apptainer workflow did not work.
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -26,7 +26,7 @@ jobs:
         # the docker build step) and into source.tar.gz below. It is never
         # committed back: main is branch-protected, and the per-branch
         # `[skip ci] update version number` commits used to conflict on
-        # server/app/db/version.json between parallel PRs (issue #1014).
+        # server/app/db/version.json between parallel PRs.
         #
         # SAFE_BRANCH_NAME strips "/" from BRANCH_NAME - dev/YYYY and maint/YYYY
         # contain a slash, which Docker tags (and, less critically, the source
@@ -63,7 +63,7 @@ jobs:
       - name: pack source.tar.gz with the version baked in
         # git archive would ship the committed placeholder version.json; extract
         # the tracked tree, drop in the real version, and re-pack so a run from
-        # source.tar.gz reports the same version as the images (issue #1014).
+        # source.tar.gz reports the same version as the images.
         run: |
           rm -rf _src && mkdir -p _src
           git archive --prefix=OpenWHEEL-${SAFE_BRANCH_NAME}/ HEAD | tar -x -C _src

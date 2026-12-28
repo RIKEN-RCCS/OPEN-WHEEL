@@ -4,11 +4,11 @@
  * See License in the project root for the license information.
  */
 /**
- * issue #935 - reproduction test
+ * reproduction test
  * 実行終了時(finishedになった時)にコンポーネントのステータスが正しく表示されない
  * (PS component shows "running" forever, nested task's icon never shows up)
  */
-describe("issue935 - PS + task status icons after project finished", ()=>{
+describe("PS + task status icons after project finished", ()=>{
   const DEF_COMPONENT_PS = "parameterStudy";
   const DEF_COMPONENT_TASK = "task";
   const PS_NAME = "PS0";

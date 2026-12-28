@@ -199,7 +199,8 @@ function getStringVar(target, alt) {
  * @param {object} [options] - options
  * @param {boolean} [options.useEnv] - give WHEEL_* environment variables the top priority (default: only
  * for server.json). They are the settings of the server; every top level key of the other files (e.g.
- * jobScheduler.json) must be one of their entries, so they must not be mixed into them (aicshud/WHEEL#1038)
+ * jobScheduler.json) must be one of their entries, so they must not be mixed into them (the value of
+ * WHEEL_ANONYMOUS_PASSWORD was sent to the client)
  * @returns {Promise<object>} merged config
  */
 async function loadWheelConfig(filename, { useEnv = filename === "server.json" } = {}) {

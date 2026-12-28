@@ -165,7 +165,7 @@ describe("#stageOut", ()=>{
     expect(registerArgs[4]).to.equal("/local/workingDir");
   });
 
-  it("should skip nested-path outputFiles with no destination without downloading them (issue 462)", async ()=>{
+  it("should skip nested-path outputFiles with no destination without downloading them (it hung up)", async ()=>{
     const task = {
       state: "finished",
       projectRootDir: "/project",
@@ -454,7 +454,7 @@ describe("#runDeferredCleanups", ()=>{
   });
 });
 
-describe("[reproduction] issue aicshud/WHEEL#1023 - getDeferredCleanupRemotehostIDs must expose which remotehosts need reconnecting", ()=>{
+describe("[reproduction] getDeferredCleanupRemotehostIDs must expose which remotehosts need reconnecting", ()=>{
   afterEach(()=>{
     sinon.restore();
   });

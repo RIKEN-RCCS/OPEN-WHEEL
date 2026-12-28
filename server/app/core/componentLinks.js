@@ -547,7 +547,8 @@ export async function removeFileLinksToDescendants(projectRootDir, componentJson
   const descendants = new Map();
   const getDescendant = async (ID)=>{
     if (!descendants.has(ID)) {
-      //a component that is not in this project any more is skipped (aicshud/WHEEL#1050)
+      //a component that is not in this project any more is skipped (IDs of removed components were left in
+      //origin and forwardTo, and the project could not run)
       const componentDir = await _internal.getComponentDir(projectRootDir, ID, true);
       descendants.set(ID, componentDir === null ? null : await _internal.readComponentJson(componentDir));
     }

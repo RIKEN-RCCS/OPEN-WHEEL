@@ -186,7 +186,7 @@ describe("UT for taskUtil class", function () {
       sinon.assert.calledWith(loggerDebugStub, "cancel job: scancel 12345");
     });
 
-    //reproduction for aicshud/WHEEL#1018: stopProject's pjdel/scancel etc. never stops
+    //reproduction: stopProject's pjdel/scancel etc. never stops
     //jobManager.js's background status polling for this job.
     it("should call cancelJobStatusCheck after a successful ssh.exec, so the background status polling for this job stops", async ()=>{
       const cancelJobStatusCheckStub = sinon.stub(_internal, "cancelJobStatusCheck");

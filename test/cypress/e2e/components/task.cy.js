@@ -224,7 +224,7 @@ describe("components", ()=>{
   構成要素の機能確認
   clean component実行
   試験確認内容：最新の保存状態に戻っていることを確認
-  skip:issue#948
+  skip: clean ボタンで最新の保存状態に戻らない不具合のため
      */
     it("構成要素の機能確認-clean component実行-最新の保存状態に戻っていることを確認", ()=>{
       cy.closeProperty();
@@ -252,9 +252,9 @@ describe("components", ()=>{
   構成要素の機能確認
   プロパティ画面を開いたまま未保存の変更がある状態でclean component実行
   試験確認内容：プロパティ画面を閉じずに未保存の変更をしたままclean実行しても最新の保存状態に戻ることを確認
-  issue#948
+  (以前は clean ボタンで最新の保存状態に戻らなかった)
      */
-    it("構成要素の機能確認-プロパティ画面を開いたまま未保存の変更がある状態でclean component実行-最新の保存状態に戻ることを確認(issue#948)", ()=>{
+    it("構成要素の機能確認-プロパティ画面を開いたまま未保存の変更がある状態でclean component実行-最新の保存状態に戻ることを確認", ()=>{
       const DESCRIPTION_CY = "[data-cy=\"component_property-description-textarea\"]";
       const SAVED_DESCRIPTION = "saved-description";
       const UNSAVED_DESCRIPTION = "unsaved-edit-should-be-discarded";
@@ -736,7 +736,7 @@ describe("components", ()=>{
   コンポーネント共通機能確認
   ファイル操作エリア
   ディレクトリの展開アイコン表示
-  試験確認内容：格納オブジェクトの有無に関わらずディレクトリアイコンの横に▶アイコンが表示されることを確認(issue#941)
+  試験確認内容：格納オブジェクトの有無に関わらずディレクトリアイコンの横に▶アイコンが表示されることを確認(以前は表示されなかった)
      */
     it("ファイル操作エリア-ディレクトリの展開アイコン表示-ディレクトリアイコンの横に▶アイコンが表示されることを確認", ()=>{
       cy.createDirOrFile(TYPE_DIR, "test-a", true);

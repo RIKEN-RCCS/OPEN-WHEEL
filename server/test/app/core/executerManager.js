@@ -497,7 +497,7 @@ describe("UT for executerManager class", function () {
       const result = getExecutersKey(task);
       expect(result).to.equal("undefined-remoteHost-false");
     });
-    it("a stepjobTask head (previous.length===0) produces the same key as an ordinary task (issue #764 follow-up)", function () {
+    it("a stepjobTask head (previous.length===0) produces the same key as an ordinary task", function () {
       const task = {
         projectRootDir: "/mock/project",
         remotehostID: "remoteHost",
@@ -507,7 +507,7 @@ describe("UT for executerManager class", function () {
       const stepjobHead = { ...task, type: "stepjobTask" };
       expect(getExecutersKey(stepjobHead)).to.equal(getExecutersKey(task));
     });
-    it("a stepjobTask child (previous.length>0) produces a different key than an otherwise-identical task (issue #764)", function () {
+    it("a stepjobTask child (previous.length>0) produces a different key than an otherwise-identical task", function () {
       const task = {
         projectRootDir: "/mock/project",
         remotehostID: "remoteHost",
@@ -517,7 +517,7 @@ describe("UT for executerManager class", function () {
       const stepjobChild = { ...task, type: "stepjobTask", previous: ["headID"] };
       expect(getExecutersKey(stepjobChild)).to.not.equal(getExecutersKey(task));
     });
-    it("two stepjobTask children differing only in parentName/stepnum collide into the same key (issue #764)", function () {
+    it("two stepjobTask children differing only in parentName/stepnum collide into the same key", function () {
       const task0 = {
         projectRootDir: "/mock/project",
         remotehostID: "remoteHost",
@@ -586,8 +586,8 @@ describe("UT for executerManager class", function () {
     afterEach(()=>{
       sinon.restore();
     });
-    //aicshud/WHEEL#1042: execution interval of the remote host setting
-    it("should wait execInterval of the host setting between the executions (aicshud/WHEEL#1042)", function () {
+    //execution interval of the remote host setting (it was not used)
+    it("should wait execInterval of the host setting between the executions", function () {
       expect(new LocalTaskExecuter({ host: "localhost", execInterval: 3 }, false).batch.interval).to.equal(3000);
       expect(new LocalTaskExecuter({ host: "localhost", execInterval: 0 }, false).batch.interval).to.equal(0);
       //default: 1 second for tasks, 5 seconds for jobs
@@ -622,14 +622,14 @@ describe("UT for executerManager class", function () {
       expect(executer).to.be.an.instanceof(RemoteJobWebAPIExecuter);
       expect(loggerDebugStub).to.have.been.calledWith(task.projectRootDir, task.workingDir, `create new executer for ${task.host} with web API`);
     });
-    it("should create a StepjobTaskExecuter for a stepjobTask child (previous.length>0) (issue #764)", function () {
+    it("should create a StepjobTaskExecuter for a stepjobTask child (previous.length>0)", function () {
       const task = { projectRootDir: "/test/project", remotehostID: "remoteHost", useJobScheduler: true, type: "stepjobTask", previous: ["headID"], host: "remoteHost" };
       const hostinfo = { host: "remoteHost", jobScheduler: "validScheduler" };
       const executer = createExecuter(task, hostinfo);
       expect(executer).to.be.an.instanceof(StepjobTaskExecuter);
       expect(executer).to.be.an.instanceof(RemoteJobExecuter);
     });
-    it("should create a plain RemoteJobExecuter (not StepjobTaskExecuter) for a stepjobTask head (previous.length===0) (issue #764 follow-up)", function () {
+    it("should create a plain RemoteJobExecuter (not StepjobTaskExecuter) for a stepjobTask head (previous.length===0)", function () {
       const task = { projectRootDir: "/test/project", remotehostID: "remoteHost", useJobScheduler: true, type: "stepjobTask", previous: [], host: "remoteHost" };
       const hostinfo = { host: "remoteHost", jobScheduler: "validScheduler" };
       const executer = createExecuter(task, hostinfo);
@@ -703,7 +703,7 @@ describe("UT for executerManager class", function () {
       await expect(register(mockTask)).to.be.rejectedWith(Error, "illegal job scheduler");
     });
   });
-  describe("task retry on failure (aicshud/WHEEL#1033)", function () {
+  describe("task retry on failure (number of retry was set but the task was not retried)", function () {
     this.timeout(5000);
     const testDir = path.resolve(testDirRoot, "taskRetry");
     let stateHistory;
@@ -778,9 +778,9 @@ describe("UT for executerManager class", function () {
       expect(execStub).to.have.been.calledOnce;
       expect(task.state).to.equal("failed");
     });
-    //aicshud/WHEEL#1037: needsRetry is called also by simple-batch-system with the rejected task
+    //needsRetry is called also by simple-batch-system with the rejected task
     //object as the second argument, which was used as the return value of the script
-    it("should pass the return value of the script to retryCondition on every evaluation (aicshud/WHEEL#1037)", async function () {
+    it("should pass the return value of the script to retryCondition on every evaluation", async function () {
       sinon.stub(LocalTaskExecuter.prototype, "exec").resolves(10);
       //true for the first evaluation (exec wrapper) to let SBS ask for retry, then give up
       const evalStub = sinon.stub(_internal, "evalCondition").resolves(false);
@@ -799,7 +799,7 @@ describe("UT for executerManager class", function () {
         expect(env.wheelTaskRT, "wheelTaskRT").to.equal(10);
       }
     });
-    it("should retry when retryCondition which depends on the return value of the script is true (aicshud/WHEEL#1037)", async function () {
+    it("should retry when retryCondition which depends on the return value of the script is true", async function () {
       const execStub = sinon.stub(LocalTaskExecuter.prototype, "exec");
       execStub.onFirstCall().resolves(10);
       execStub.onSecondCall().resolves(0);
@@ -811,7 +811,7 @@ describe("UT for executerManager class", function () {
       expect(task.state).to.equal("finished");
     });
   });
-  describe("StepjobTaskExecuter (issue #764)", function () {
+  describe("StepjobTaskExecuter", function () {
     afterEach(()=>{
       sinon.restore();
     });
@@ -829,7 +829,7 @@ describe("UT for executerManager class", function () {
       expect(executer.batch.maxConcurrent).to.equal(Number.MAX_SAFE_INTEGER);
     });
   });
-  describe("stepjobTask head/child concurrency & gating (issue #764 follow-up)", function () {
+  describe("stepjobTask head/child concurrency & gating (the following jobs were not submitted until the head job finished)", function () {
     this.timeout(5000);
     const testDir = path.resolve(testDirRoot, "stepjobConcurrency");
 
@@ -855,8 +855,8 @@ describe("UT for executerManager class", function () {
       //this test is about the SBS queue's own concurrency, not the head-gating itself
       _internal.getStepjobHeadDeferred(`${testDir}-containerID`).resolve("headJobID");
       //NOTE: exec() is stubbed at the class level (not createExecuter/submit) so this test
-      //exercises the real StepjobTaskExecuter/SBS queue - the actual layer issue #764's bug
-      //lived in - rather than mocking that behavior away like the "register" tests above do
+      //exercises the real StepjobTaskExecuter/SBS queue - the actual layer the bug (the
+      //following jobs were not submitted until the head job finished) lived in - rather than mocking that behavior away like the "register" tests above do
       sinon.stub(RemoteJobExecuter.prototype, "exec").callsFake(async (task)=>{
         if (task.name === "step1") {
           firstStarted();
@@ -924,7 +924,7 @@ describe("UT for executerManager class", function () {
       expect(secondStarted).to.have.been.calledOnce;
     });
 
-    it("does not submit a child until its head task's job ID is confirmed, then proceeds (issue #764 follow-up, upgraded after real-Fugaku testing showed the weaker \"running\" signal still races)", async function () {
+    it("does not submit a child until its head task's job ID is confirmed, then proceeds (upgraded after real-Fugaku testing showed the weaker \"running\" signal still races)", async function () {
       const started = sinon.stub();
       sinon.stub(RemoteJobExecuter.prototype, "exec").callsFake(async ()=>{
         started();

@@ -88,7 +88,7 @@ describe("fileManager UT", ()=>{
         { path: path.resolve(testDirRoot), name: "linkpoyo", type: "file", islink: true },
         { path: path.resolve(testDirRoot), name: "linkpuyo", type: "file", islink: true }]);
     });
-    describe("reproduction of #518", ()=>{
+    describe("reproduction of a wrong behavior of snd", ()=>{
       beforeEach(async ()=>{
         await fs.remove(testDirRoot);
         await Promise.all([

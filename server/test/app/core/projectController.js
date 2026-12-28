@@ -71,7 +71,7 @@ describe("project Controller UT", function () {
   });
   describe("#runProject", ()=>{
     //the root workflow has no parent, so "same as parent" (2) works as "keep files", as the user
-    //guide says (aicshud/WHEEL#1039)
+    //guide says ("same as parent" was compared as a number with a string)
     it("should keep files when the root workflow is same as parent", async ()=>{
       const rootWF = await fs.readJson(path.resolve(projectRootDir, componentJsonFilename));
       await updateComponentProperty(projectRootDir, rootWF.ID, "cleanupFlag", 2);
@@ -1158,7 +1158,7 @@ describe("project Controller UT", function () {
       expect(result.message).to.include("project is already running");
     });
 
-    //reproduction for aicshud/WHEEL#1020: when a Dispatcher settles because it was stopped
+    //reproduction: when a Dispatcher settles because it was stopped
     //externally (stopProject() -> Dispatcher.remove() -> pause(), which resolves start()'s
     //promise as soon as it emits "stop" - well before its own, still-in-flight nested
     //cancellation of remote job tasks is done using the project's SSH connections),
@@ -1221,7 +1221,7 @@ describe("project Controller UT", function () {
       sinon.assert.calledOnce(mockDispatcher.remove);
       expect(_internal.rootDispatchers.has(projectRootDir)).to.be.false;
     });
-    //reproduction for aicshud/WHEEL#1021: stopProject() must not discard pending deferred
+    //reproduction: stopProject() must not discard pending deferred
     //remote cleanups (files preserved as remote-symlink targets for a not-yet-executed
     //downstream task) - doing so leaks them permanently, since a resumed run never
     //re-registers them (finished components are skipped) and cleanProject only touches

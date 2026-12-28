@@ -69,7 +69,7 @@ function isSameJob(entry, task) {
 
 /**
  * record the job which is going to be monitored, so that the monitoring can be resumed after the
- * server is restarted (holding state, aicshud/WHEEL#1041)
+ * server is restarted (holding state)
  * @param {object} task - task component instance whose jobID is confirmed
  * @returns {Promise} - resolved when the job is recorded
  */

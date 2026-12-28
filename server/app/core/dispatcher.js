@@ -80,7 +80,7 @@ const taskDB = new Map();
 /**
  * check if target path matches any skipCopy patterns.
  * as in .gitignore, a pattern without "/" matches a file or directory of that name at any level
- * under baseDir (aicshud/WHEEL#1053), and a pattern with "/" is a path relative to baseDir.
+ * under baseDir (a file in a lower component was not skipped), and a pattern with "/" is a path relative to baseDir.
  * a directory which matches is skipped with all its contents.
  * @param {string} target - absolute path to check
  * @param {string} baseDir - base directory path
@@ -478,14 +478,14 @@ class Dispatcher extends EventEmitter {
     } else if (this.hasFailedComponent) {
       state = "failed";
     } else if (this.stoppedExternally) {
-      //a plain external stop (aicshud/WHEEL#1020/#1028), reported only once
+      //a plain external stop, reported only once (_getState() did not return "stopped" before)
       //hasUnknownComponent/hasFailedComponent are ruled out. stopProject() is also called
       //when a task's own failure aborts the rest of the project (the "taskStateChanged"
       //listener in handlers/projectController.js) - that path already records the failure
       //via setStateFlag() before remove() runs, so hasFailedComponent/hasUnknownComponent
       //(checked above) correctly take priority over stoppedExternally in that case,
-      //matching the existing "failed must not be clobbered by stopped" contract (issue
-      //#1000, referenced in that listener).
+      //matching the existing "failed must not be clobbered by stopped" contract (see that
+      //listener).
       state = "stopped";
     }
     return state;
@@ -537,14 +537,14 @@ class Dispatcher extends EventEmitter {
         //"stop" fires both for a genuine external stop (remove(), the whole project being
         //aborted because a task failed, or a manual "stop project") and for _jumpHandler's
         //"break" handling (a normal, successful in-workflow loop exit calling pause()
-        //directly) - stoppedExternally (set by remove() itself, aicshud/WHEEL#1020/#1028)
+        //directly) - stoppedExternally (set by remove() itself)
         //distinguishes the two, so _getState() only reports "stopped" for the former.
         //settle start()'s promise with the current outcome instead of leaving it pending
         //forever either way - otherwise the caller (runProject()) hangs indefinitely and
         //never reaches its own state update/cleanup, which in turn leaves the project stuck
         //instead of concluding.
         //
-        //note for the genuine-external-stop case (aicshud/WHEEL#1020): pause()/remove() (which
+        //note for the genuine-external-stop case: pause()/remove() (which
         //triggered this) is still busy recursively canceling nested job tasks - using the
         //project's SSH connections - well after this resolves, since pause() emits "stop"
         //synchronously before awaiting that cancellation. The caller (runProject()) must not
@@ -577,7 +577,7 @@ class Dispatcher extends EventEmitter {
   }
 
   async remove() {
-    //record that this was a genuine external stop (aicshud/WHEEL#1020/#1028) before pause()
+    //record that this was a genuine external stop before pause()
     //synchronously emits "stop" below - pause() is also called directly by _jumpHandler's
     //"break" handling (a normal, successful in-workflow loop exit, not a stop), so the flag
     //must be set here, the one and only caller of remove() (stopProject()), rather than
@@ -906,7 +906,8 @@ class Dispatcher extends EventEmitter {
       //instance directory always shares the loop template's ID
       //(structuredClone never regenerates it); anything else at this path -
       //including a non-component file/directory - is a real collision and
-      //must not be silently overwritten/erased (issue #971)
+      //must not be silently overwritten/erased (a component with the same name as an instance
+      //was overwritten)
       if (await fs.pathExists(dstDir)) {
         const existingJson = await readComponentJson(dstDir).catch(()=>{
           return null;
@@ -1076,7 +1077,7 @@ class Dispatcher extends EventEmitter {
     //templateRoot's descendants (e.g. the task shown when navigating into this PS component)
     //are only ever copied FROM to create each parameter instance and are never themselves
     //executed, so pick one instance to sync their post-run state back from once the run
-    //finishes (issue #935). prefer a failed instance so a failure is visible there too.
+    //finishes (the status of the components was not shown correctly at the end). prefer a failed instance so a failure is visible there too.
     let representativeInstanceRoot = null;
     let representativeIsFailure = false;
     for (const paramVec of paramVecGenerator(paramSpace)) {
@@ -1556,7 +1557,7 @@ class Dispatcher extends EventEmitter {
     const ee = eventEmitters.get(this.projectRootDir);
     //ee is undefined if this component settled after the project was already torn down
     //(e.g. a stale job-status poll or remote command that finished late) - there is no one
-    //left to notify, so just skip it (aicshud/WHEEL#1019).
+    //left to notify, so just skip it (it crashed with eventEmitters undefined).
     if (ee) {
       ee.emit("componentStateChanged", component);
     }
@@ -1871,7 +1872,7 @@ class Dispatcher extends EventEmitter {
                 //get files from lower level component
                 if (Object.prototype.hasOwnProperty.call(srcEntry, "origin")) {
                   for (const e of srcEntry.origin) {
-                    //projects edited before aicshud/WHEEL#1050 was fixed may still have removed components here
+                    //projects edited with an older WHEEL may still have IDs of removed components here
                     if (typeof this.componentPath[e.srcNode] === "undefined") {
                       getLogger(this.projectRootDir).warn(`${srcComponent.name}: ${e.srcNode} in outputFiles[].origin is not found in this project. ignored`);
                       continue;

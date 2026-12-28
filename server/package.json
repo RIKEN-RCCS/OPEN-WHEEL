@@ -28,7 +28,8 @@
     "UT:docker": "docker compose --env-file test/.env -f test/compose.yml run --build wheel_release_test",
     "test": "run-s UT:setup UT:local UT:teardown",
     "testDocker": "run-s UT:setupDocker UT:docker UT:teardown",
-    "coverage": "nyc --reporter=html --reporter=text npm run UT:local"
+    "coverage": "c8 npm run UT:local",
+    "testCoverage": "run-s UT:setup coverage UT:teardown"
   },
   "files": [
     "app",
@@ -80,13 +81,13 @@
     "zip-a-folder": "^3.1.9"
   },
   "devDependencies": {
+    "c8": "^10.1.3",
     "chai": "^6.2.0",
     "chai-as-promised": "^8.0.2",
     "chai-iterator": "^3.0.2",
     "deep-equal-in-any-order": "^2.0.6",
     "dotenv-cli": "^11.0.0",
     "mocha": "^11.7.4",
-    "nyc": "^17.1.0",
     "sinon": "^21.0.0",
     "sinon-chai": "^4.0.1",
     "tmp": "^0.2.5",

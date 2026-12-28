@@ -3,7 +3,7 @@
  * Copyright (c) Research Institute for Information Technology(RIIT), Kyushu University. All rights reserved.
  * See License in the project root for the license information.
  */
-//aicshud/WHEEL#1041: a project whose jobs were being monitored when the server stopped goes into
+//holding state: a project whose jobs were being monitored when the server stopped goes into
 //"holding" at the next start, the monitoring is resumed when the workflow screen is opened, and the
 //project leaves "holding" when all the jobs are settled. only cleanProject is accepted while holding.
 import path from "path";
@@ -77,7 +77,7 @@ const makeRunningTask = async (jobID, parentDir = projectRootDir)=>{
   return task;
 };
 
-describe("holding state (aicshud/WHEEL#1041)", function () {
+describe("holding state", function () {
   this.timeout(10000);
   beforeEach(async ()=>{
     await fs.remove(testDirRoot);

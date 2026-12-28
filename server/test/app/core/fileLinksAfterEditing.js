@@ -5,9 +5,11 @@
  */
 //reproduction tests for the file links after editing a workflow, with the real project files
 //(no stubs), one editing operation per test.
-//aicshud/WHEEL#1050: IDs of components that are no longer there (or duplicated entries) are left
+//removing and moving components: IDs of components that are no longer there (or duplicated entries) are left
 //in the parent's outputFiles[].origin and inputFiles[].forwardTo, and the project can not run.
-//aicshud/WHEEL#1077, aicshud/WHEEL#1078: links after cut and paste, copy and paste
+//cut and paste: the links at the original place and the file links to the children were left.
+//copy and paste: the links closed inside were lost, and the file links between the parent and the
+//children kept pointing to the children of the original.
 import path from "path";
 import fs from "fs-extra";
 
@@ -35,7 +37,7 @@ const projectRootDir = path.resolve(testDirRoot, "testProject.wheel");
 const readJson = (...dirs)=>{
   return fs.readJson(path.resolve(projectRootDir, ...dirs, componentJsonFilename));
 };
-const TYPES = [["copy", 1078], ["cut", 1077]];
+const TYPES = ["copy", "cut"];
 const componentIDs = async ()=>{
   const projectJson = await fs.readJson(path.resolve(projectRootDir, projectJsonFilename));
   return Object.keys(projectJson.componentPath);
@@ -74,7 +76,7 @@ describe("file links after editing", function () {
     }
   });
 
-  describe("removing a component (aicshud/WHEEL#1050)", ()=>{
+  describe("removing a component", ()=>{
     it("should remove the component from the parent's outputFiles[].origin", async ()=>{
       await addFileLink(projectRootDir, task0.ID, "out.txt", wf0.ID, "out.txt");
       await addFileLink(projectRootDir, task1.ID, "out.txt", wf0.ID, "out.txt");
@@ -91,7 +93,7 @@ describe("file links after editing", function () {
     });
   });
 
-  describe("adding the same file link twice (aicshud/WHEEL#1050)", ()=>{
+  describe("adding the same file link twice", ()=>{
     it("should keep one entry in the parent's origin and in the child's dst", async ()=>{
       await addFileLink(projectRootDir, task0.ID, "out.txt", wf0.ID, "out.txt");
       await addFileLink(projectRootDir, task0.ID, "out.txt", wf0.ID, "out.txt");
@@ -110,7 +112,7 @@ describe("file links after editing", function () {
     });
   });
 
-  describe("moving (cut and paste) a component out of the parent (aicshud/WHEEL#1050)", ()=>{
+  describe("moving (cut and paste) a component out of the parent", ()=>{
     it("should remove the component from the old parent's outputFiles[].origin", async ()=>{
       await addFileLink(projectRootDir, task1.ID, "out.txt", wf0.ID, "out.txt");
       await pasteComponent(projectRootDir, { type: "cut", ID: task1.ID }, rootWF.ID, { x: 200, y: 200 });
@@ -125,7 +127,7 @@ describe("file links after editing", function () {
     });
   });
 
-  describe("running the project after removing a child linked to the parent (aicshud/WHEEL#1050)", ()=>{
+  describe("running the project after removing a child linked to the parent", ()=>{
     let task2;
     beforeEach(async ()=>{
       //root: wf0 -> task2, wf0.out.txt comes from task0 (task1 is removed)
@@ -152,8 +154,8 @@ describe("file links after editing", function () {
     });
   });
 
-  //projects that were broken before the fix (e.g. the one attached to the issue) must still run
-  describe("running a project whose parent already has a removed component in origin (aicshud/WHEEL#1050)", ()=>{
+  //projects that were broken before the fix (e.g. one reported by a user) must still run
+  describe("running a project whose parent already has a removed component in origin", ()=>{
     let task2;
     beforeEach(async ()=>{
       await fs.outputFile(path.resolve(projectRootDir, wf0.name, task0.name, scriptName), `${scriptHeader}\necho task0 > out.txt\n`);
@@ -220,8 +222,8 @@ describe("file links after editing", function () {
       await addFileLink(projectRootDir, wf2.ID, "in2.txt", task3.ID, "in2.txt");
     });
 
-    for (const [type, issue] of TYPES) {
-      describe(`${type} (aicshud/WHEEL#${issue})`, ()=>{
+    for (const type of TYPES) {
+      describe(`${type} and paste`, ()=>{
         let pasted;
         let pastedDir;
         beforeEach(async ()=>{
@@ -317,8 +319,8 @@ describe("file links after editing", function () {
         await addFileLink(projectRootDir, wf4.ID, "z", task1.ID, "in2.txt");
       });
 
-      for (const [type, issue] of TYPES) {
-        describe(`${type} (aicshud/WHEEL#${issue})`, ()=>{
+      for (const type of TYPES) {
+        describe(`${type} and paste`, ()=>{
           let dir;
           beforeEach(async ()=>{
             const target = type === "cut" ? wf1 : rootWF;
@@ -351,7 +353,7 @@ describe("file links after editing", function () {
         });
       }
     });
-    describe("copy does not change the original (aicshud/WHEEL#1078)", ()=>{
+    describe("copy does not change the original", ()=>{
       it("should keep all links of the original components", async ()=>{
         const dirs = [[wf0.name], [wf0.name, task0.name], [wf0.name, task1.name], [wf0.name, wf2.name], [wf0.name, wf2.name, task3.name]];
         const before = await Promise.all(dirs.map((dir)=>{

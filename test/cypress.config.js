@@ -93,6 +93,14 @@ export default defineConfig({
         return launchOptions;
       });
       on("task", {
+        //coverage-tools/README.md
+        "coverage:save": async (data)=>{
+          const dir = path.resolve(__dirname, "coverage-output/client");
+          await fs.ensureDir(dir);
+          await fs.writeJson(path.join(dir, `cypress-${Date.now()}-${process.pid}-${Math.random().toString(36)
+            .slice(2)}.json`), data);
+          return null;
+        },
         "start:mock-server": (port)=>{
           return mockServer.start(port);
         },

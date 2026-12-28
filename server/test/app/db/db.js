@@ -157,7 +157,8 @@ describe("loadWheelConfig", function () {
     expect(config.PBSPro.submit).to.equal("custom-qsub");
   });
 
-  //aicshud/WHEEL#1038
+  //WHEEL_* environment variables were mixed into jobScheduler config, and the value of
+  //WHEEL_ANONYMOUS_PASSWORD was sent to the client
   it("does not mix WHEEL_* environment variables into jobScheduler config", async function () {
     process.env.WHEEL_ANONYMOUS_PASSWORD = "secret-password";
     process.env.WHEEL_PORT = "39999";

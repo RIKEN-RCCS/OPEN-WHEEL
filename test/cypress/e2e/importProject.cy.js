@@ -68,7 +68,7 @@ describe("import project", { testIsolation: false }, ()=>{
 
   /**
   実行済みのプロジェクトのインポート
-  試験確認内容：状態を戻す確認ダイアログの対象一覧で、ルートワークフローの行のパスが "./" と表示されることを確認 (aicshud/WHEEL#1075)
+  試験確認内容：状態を戻す確認ダイアログの対象一覧で、ルートワークフローの行のパスが "./" と表示されることを確認 (以前は空欄だった)
    */
   it("should show the path of the root workflow in the rewind dialog", ()=>{
     const FINISHED_ARCHIVE = "cypress/fixtures/importFinishedProjectE2Etest.tgz";

@@ -14,7 +14,7 @@ WHEELの設定は **c12** ライブラリを使用してロードされ、複数
 優先度（低）
 ```
 
-`jobScheduler.json` も 2〜4 の順(ファイル名を `jobScheduler.json` に読み替え)でマージするが、`WHEEL_*` 環境変数は使わない。`jobScheduler.json` の最上位のキーはすべてジョブスケジューラの定義で、その内容はそのままブラウザに送られるため(aicshud/WHEEL#1038)。
+`jobScheduler.json` も 2〜4 の順(ファイル名を `jobScheduler.json` に読み替え)でマージするが、`WHEEL_*` 環境変数は使わない。`jobScheduler.json` の最上位のキーはすべてジョブスケジューラの定義で、その内容はそのままブラウザに送られるため(以前は `WHEEL_*` 環境変数が混入し、`WHEEL_ANONYMOUS_PASSWORD` の値がクライアントに送られていた)。
 
 空文字列・空白のみの `WHEEL_*` 環境変数はマージ対象から除外され（§5 の coerce 参照）、
 下位のソース（設定ファイル・デフォルト）の値がそのまま使われる。

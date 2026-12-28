@@ -13,7 +13,8 @@ import { removeTempd } from "../core/tempd.js";
 import { discardPendingSaves } from "./rapid.js";
 import { getProjectState } from "../core/projectJsonFileOperator.js";
 
-//states in which the project is running and must be stopped before it is removed (aicshud/WHEEL#1064)
+//states in which the project is running and must be stopped before it is removed (a running project could be removed
+//from the home screen without a warning)
 const runningStates = ["preparing", "running"];
 
 const getAllProject = async ()=>{

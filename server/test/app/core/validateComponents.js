@@ -344,12 +344,12 @@ describe("validateComponents function", function () {
     expect(report).to.be.an("array");
   });
 
-  //reproduction test for issue #977
+  //reproduction test: continue/break without a condition were not reported as a problem
   //continue/break components with no condition configured (the default state right after
   //being created from the palette) must be reported as invalid by validateComponent, just like
   //"if"/"while" components are via validateConditionalCheck. Currently, validateComponent's
   //type switch has no branch for "continue"/"break", so they are silently treated as always-valid.
-  it("should detect underconfigured continue component (no condition set) - issue #977", async function () {
+  it("should detect underconfigured continue component (no condition set)", async function () {
     const forComponent = await createNewComponent(projectRootDir, projectRootDir, "for", { x: 0, y: 0 });
     forComponent.start = 0;
     forComponent.end = 10;
@@ -364,7 +364,7 @@ describe("validateComponents function", function () {
     expect(errors).to.not.be.empty;
   });
 
-  it("should detect underconfigured break component (no condition set) - issue #977", async function () {
+  it("should detect underconfigured break component (no condition set)", async function () {
     const forComponent = await createNewComponent(projectRootDir, projectRootDir, "for", { x: 0, y: 0 });
     forComponent.start = 0;
     forComponent.end = 10;
