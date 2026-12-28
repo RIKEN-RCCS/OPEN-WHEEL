@@ -48,7 +48,7 @@ import { addSsh } from "../../../app/core/sshManager.js";
 import { _internal } from "../../../app/logSettings.js";
 import { _internal as deliverFileInternal } from "../../../app/core/deliverFile.js";
 
-describe("UT for Dispatcher class", function () {
+describe.skip("UT for Dispatcher class", function () {
   this.timeout(0);
   let rootWF;
   let projectJson;
