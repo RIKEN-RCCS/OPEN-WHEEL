@@ -1719,6 +1719,38 @@ describe("UT for Dispatcher class", function () {
 
       await expect(DP._viewerHandler(updatedViewer)).to.not.be.rejected;
     });
+    it("should skip a file whose type is not known (e.g. a text file)", async ()=>{
+      const viewer = await createNewComponent(projectRootDir, projectRootDir, "viewer", { x: 10, y: 10 });
+      const updatedViewer = await fs.readJson(path.resolve(projectRootDir, viewer.name, componentJsonFilename));
+      const textFile = path.resolve(projectRootDir, viewer.name, "a.txt");
+      await fs.outputFile(textFile, "text\n");
+      updatedViewer.files = [{ dst: textFile }];
+      const projJson = await fs.readJson(path.resolve(projectRootDir, projectJsonFilename));
+      const DP = new Dispatcher(projectRootDir, rootWF.ID, projectRootDir, "dummy start time", projJson.componentPath, {}, "");
+      await expect(DP._viewerHandler(updatedViewer)).to.not.be.rejected;
+      expect(updatedViewer.state).to.equal("finished");
+    });
+  });
+
+  describe("#_hasDisabledDependency", ()=>{
+    //a component whose files come only from the parent and from disabled components which do not
+    //depend on anything else, is skipped as a component which depends on disabled components
+    it("should be true if every input file comes from the parent or from disabled components", async ()=>{
+      const projJson = await fs.readJson(path.resolve(projectRootDir, projectJsonFilename));
+      const DP = new Dispatcher(projectRootDir, rootWF.ID, projectRootDir, "dummy start time", projJson.componentPath, {}, "");
+      const components = {
+        disabled0: { ID: "disabled0", disable: true, previous: [], inputFiles: [{ name: "a", src: [{ srcNode: "disabled1" }] }] },
+        disabled1: { ID: "disabled1", disable: true, previous: ["disabled2"], inputFiles: [] },
+        disabled2: { ID: "disabled2", parent: "parent", disable: true, previous: [], inputFiles: [{ name: "b", src: [{ srcNode: "parent" }] }] }
+      };
+      sinon.stub(DP, "_getComponent").callsFake(async (ID)=>{
+        return components[ID];
+      });
+      const target = { ID: "target", parent: "parent", previous: [], inputFiles: [{ name: "c", src: [{ srcNode: "parent" }, { srcNode: "disabled0" }] }] };
+      expect(await DP._hasDisabledDependency(target)).to.be.true;
+      components.disabled1.disable = false;
+      expect(await DP._hasDisabledDependency(target)).to.be.false;
+    });
   });
 
   //reproduction: start()'s promise must record that it settled via an

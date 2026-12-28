@@ -92,4 +92,12 @@ describe("#export project", function () {
     const projectJsonAfter = await fs.readJson(path.join(extractDir, projectJsonFilename));
     expect(projectJsonAfter.state).to.be.a("string").and.equal("not-started");
   });
+  it("should write the exporter's name, mail and memo to the exported project", async ()=>{
+    const url = await exportProject(projectRootDir, "exporter", "exporter@example.com", "memo of the export");
+    await fs.ensureDir(extractDir);
+    const archiveFilename = path.join(tmpDir, "exportProject", url);
+    await exec(`tar xfz ${archiveFilename} -C ${extractDir} --strip 1`);
+    const projectJsonAfter = await fs.readJson(path.join(extractDir, projectJsonFilename));
+    expect(projectJsonAfter.exportInfo.exporter).to.deep.equal({ name: "exporter", mail: "exporter@example.com", memo: "memo of the export" });
+  });
 });

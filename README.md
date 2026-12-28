@@ -77,7 +77,7 @@ when pull request will be merged to main branch
 Any other markdown files under documentMD is detailed informatin for developpers
 
 "client" and "server" has client and server code respectively.
-"test" contains E2E test code based on cypress, you can find server-side unit test code under server/test
+"test" contains E2E test code based on Playwright, client/test contains client component tests (Vitest), and you can find server-side unit test code under server/test
 
 ### Branch strategy
 - `main` reflects the latest published release. It only moves forward when a release is cut - either by merging in `dev/YYYY` at a cycle-end release, or by merging a `maint/YYYY` hotfix line forward for a patch release. Do not open feature/bugfix pull requests directly against `main` - see below for where changes should target instead.

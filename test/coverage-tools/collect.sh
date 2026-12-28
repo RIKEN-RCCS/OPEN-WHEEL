@@ -1,8 +1,8 @@
 #!/bin/bash
-#collect the coverage after the E2E tests and write the report (coverage-tools/README.md)
+#collect the coverage of the WHEEL servers after the E2E tests and write the report (coverage-tools/README.md)
 #run in test/ while the containers started with compose.coverage.yml are still running:
 #  bash coverage-tools/collect.sh
-#the client coverage is already in coverage-output/client (written by the tests)
+#the client coverage is already in coverage-output/client (written by client.sh and the E2E tests)
 cd "$(dirname "$0")/.." || exit 1
 COMPOSE="docker compose -f compose.yml -f compose.coverage.yml"
 for container in wheel wheel_auth; do

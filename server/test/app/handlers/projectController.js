@@ -203,6 +203,21 @@ describe("project Controller handler UT", function () {
     }
   });
 
+  describe("an operation which is not allowed in the state of the project", ()=>{
+    it("should be ignored without calling its handler", async ()=>{
+      const onStopProject = sinon.stub(_internal, "onStopProject").resolves();
+      const ack = sinon.stub();
+      //stopProject is allowed only while running
+      await onProjectOperation("test-client-id", projectRootDir, "stopProject", ack);
+      await new Promise((resolve)=>{
+        setTimeout(resolve, 200);
+      });
+      expect(onStopProject).not.to.have.been.called;
+      expect(ack).not.to.have.been.called;
+      expect(await getProjectState(projectRootDir)).to.equal("not-started");
+    });
+  });
+
   describe("[reproduction] a task fails and the project stops as a result", ()=>{
     let task0;
     beforeEach(async ()=>{

@@ -23,7 +23,6 @@
 ### 開発者向けガイド
 - [開発者向けオンボーディングガイド](./design/developer_guide.md)
 - [テスト戦略](./design/testing.md)
-- [モックサーバガイド](./design/mock_guide.md)
 
 ### 連携機能
 - [GFarm連携](./design/gfarm.md)

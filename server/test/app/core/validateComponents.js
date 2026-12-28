@@ -177,6 +177,27 @@ describe("validateComponents function", function () {
     expect(result).to.be.empty;
   });
 
+  it("should validate stepjob, stepjobTask, bulkjobTask and storage components", async function () {
+    const stepjob = await createNewComponent(projectRootDir, projectRootDir, "stepjob", { x: 0, y: 0 });
+    const stepjobErrors = await validateComponent(projectRootDir, stepjob);
+    expect(stepjobErrors.map((e)=>{
+      return e.message;
+    })).to.include("stepjob is only supported on remotehost");
+
+    const stepjobTask = await createNewComponent(projectRootDir, path.resolve(projectRootDir, stepjob.name), "stepjobTask", { x: 0, y: 0 });
+    stepjobTask.script = "not_exist.sh";
+    expect(await validateComponent(projectRootDir, stepjobTask)).to.be.an("array").that.is.not.empty;
+
+    const bulkjobTask = await createNewComponent(projectRootDir, projectRootDir, "bulkjobTask", { x: 0, y: 0 });
+    expect(await validateComponent(projectRootDir, bulkjobTask)).to.be.an("array").that.is.not.empty;
+
+    const storage = await createNewComponent(projectRootDir, projectRootDir, "storage", { x: 0, y: 0 });
+    storage.storagePath = path.resolve(testDirRoot, "not_exist");
+    expect((await validateComponent(projectRootDir, storage)).map((e)=>{
+      return e.message;
+    })).to.include("specified path does not exist on localhost");
+  });
+
   it("should validate component with outputFiles having multiple destinations", async function () {
     const task = await createNewComponent(projectRootDir, projectRootDir, "task", { x: 0, y: 0 });
     task.script = "script.sh";
