@@ -1463,6 +1463,9 @@ class Dispatcher extends EventEmitter {
     this.setEnv(component);
     const condition = await evalCondition(this.projectRootDir, component.condition, childDir, component.env);
     logDebug(this.projectRootDir, `${this.cwfDir}/${component.name}`, "condition check result=", condition);
+    //whether the condition was met (true: the loop was left or went to the next trip), written with
+    //the state below. the components left not-started in this trip are told apart by this
+    component.conditionResult = Boolean(condition);
     await this._setComponentState(component, "finished");
     if (!condition) {
       await this._addNextComponent(component);
