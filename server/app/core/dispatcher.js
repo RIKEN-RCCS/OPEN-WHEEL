@@ -298,9 +298,13 @@ class Dispatcher extends EventEmitter {
 
   async _dispatchOneComponent(target) {
     try {
-      if (target.state === "finished") {
+      if (target.state === "finished" && target.type === "if" && typeof target.conditionResult !== "boolean") {
+        //a finished if run by a WHEEL which did not record the side it went to is evaluated again
+        await this._cmdFactory(target.type).call(this, target);
+      } else if (target.state === "finished") {
         logInfo(this.projectRootDir, `${this.cwfDir}/${target.name}`, "finished component don't re-run at this time");
-        await this._addNextComponent(target);
+        //a finished if goes to the same side as in the last run
+        await this._addNextComponent(target, target.type === "if" && target.conditionResult === false);
       } else {
         await this._cmdFactory(target.type).call(this, target);
       }

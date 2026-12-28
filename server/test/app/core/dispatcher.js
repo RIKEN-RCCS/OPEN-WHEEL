@@ -1186,6 +1186,23 @@ describe("UT for Dispatcher class", function () {
       expect(if0Json.state).to.equal("finished");
       expect(if0Json.conditionResult).to.equal(false);
     });
+    //a project run by a WHEEL which did not record conditionResult
+    it("should evaluate a finished if without conditionResult again in a re-run", async ()=>{
+      const if0Json = await runIf("(()=>{return false})()");
+      delete if0Json.conditionResult;
+      await fs.writeJson(path.resolve(projectRootDir, if0Json.name, componentJsonFilename), if0Json, { spaces: 4 });
+
+      for (const name of ["task0", "task1"]) {
+        const json = await fs.readJson(path.resolve(projectRootDir, name, componentJsonFilename));
+        json.state = "not-started";
+        await fs.writeJson(path.resolve(projectRootDir, name, componentJsonFilename), json, { spaces: 4 });
+      }
+      const DP = new Dispatcher(projectRootDir, rootWF.ID, projectRootDir, "dummy start time", projectJson.componentPath, {}, "");
+      expect(await DP.start()).to.equal("finished");
+      expect((await fs.readJson(path.resolve(projectRootDir, "if0", componentJsonFilename))).conditionResult).to.equal(false);
+      expect((await fs.readJson(path.resolve(projectRootDir, "task0", componentJsonFilename))).state).to.equal("not-started");
+      expect((await fs.readJson(path.resolve(projectRootDir, "task1", componentJsonFilename))).state).to.equal("finished");
+    });
   });
   describe("#Break", ()=>{
     let for0;
