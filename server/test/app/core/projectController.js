@@ -639,6 +639,39 @@ describe("project Controller UT", function () {
         expect(states).to.deep.equal({ task0: "not-started", task1: "not-started", task2: "finished", task3: "not-started", task4: "finished" });
       });
     });
+    describe("stopping a project while a sub workflow and an instance of a loop are running (they were written as finished and were not run again)", ()=>{
+      beforeEach(async ()=>{
+        const workflow0 = await createNewComponent(projectRootDir, projectRootDir, "workflow", { x: 10, y: 10 });
+        const for0 = await createNewComponent(projectRootDir, projectRootDir, "for", { x: 10, y: 10 });
+        await updateComponentProperty(projectRootDir, for0.ID, "start", 0);
+        await updateComponentProperty(projectRootDir, for0.ID, "end", 1);
+        await updateComponentProperty(projectRootDir, for0.ID, "step", 1);
+
+        for (const parent of [workflow0, for0]) {
+          const task0 = await createNewComponent(projectRootDir, path.join(projectRootDir, parent.name), "task", { x: 10, y: 10 });
+          await updateComponentProperty(projectRootDir, task0.ID, "script", scriptName);
+          await fs.outputFile(path.join(projectRootDir, parent.name, task0.name, scriptName), `${scriptPwd}\nsleep 3`);
+        }
+      });
+      const readState = async (...dirs)=>{
+        return (await fs.readJson(path.resolve(projectRootDir, ...dirs, componentJsonFilename))).state;
+      };
+      it("should leave them not finished when stopped and run them again in the re-run", async ()=>{
+        const running = runProject(projectRootDir);
+        await sleep(1000);
+        await stopProject(projectRootDir);
+        await running;
+        expect(await readState("workflow0")).not.to.equal("finished");
+        expect(await readState("for0_0")).not.to.equal("finished");
+        //wait for the processes of the stopped tasks
+        await sleep(3000);
+        expect(await runProject(projectRootDir)).to.equal("finished");
+        expect(await readState("workflow0")).to.equal("finished");
+        expect(await readState("workflow0", "task0")).to.equal("finished");
+        expect(await readState("for0_0", "task0")).to.equal("finished");
+        expect((await fs.readJson(path.resolve(projectRootDir, projectJsonFilename))).state).to.equal("finished");
+      });
+    });
     describe("task in a For component", ()=>{
       beforeEach(async ()=>{
         const for0 = await createNewComponent(projectRootDir, projectRootDir, "for", { x: 10, y: 10 });
