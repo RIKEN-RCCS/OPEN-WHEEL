@@ -1495,6 +1495,48 @@ class Dispatcher extends EventEmitter {
     });
   }
 
+  /**
+   * check if the component will not be run in this run because it is only on the side of an if
+   * which was not chosen (directly, or behind such components)
+   * @param {object} component - component to be checked
+   * @param {Set<string>} visited - IDs of the components already checked (to stop at a cycle)
+   * @returns {Promise<boolean>} - true if it is decided that the component will not be run
+   */
+  async _isDecidedNotToRun(component, visited = new Set()) {
+    if (component.state !== "not-started" || visited.has(component.ID)) {
+      return false;
+    }
+    visited.add(component.ID);
+    const sources = Array.isArray(component.previous) ? [...component.previous] : [];
+    for (const inputFile of component.inputFiles || []) {
+      for (const src of inputFile.src) {
+        if (src.srcNode !== component.parent) {
+          sources.push(src.srcNode);
+        }
+      }
+    }
+    let hasNotChosenSource = false;
+    for (const ID of new Set(sources)) {
+      const source = await this._getComponent(ID);
+      if (source.disable) {
+        continue;
+      }
+      if (source.type === "if" && source.state === "finished" && typeof source.conditionResult === "boolean") {
+        const chosen = source.conditionResult ? source.next : source.else;
+        if (Array.isArray(chosen) && chosen.includes(component.ID)) {
+          return false;
+        }
+        hasNotChosenSource = true;
+        continue;
+      }
+      if (!await this._isDecidedNotToRun(source, visited)) {
+        return false;
+      }
+      hasNotChosenSource = true;
+    }
+    return hasNotChosenSource;
+  }
+
   async _isReady(component) {
     if (component.type === "source") {
       return true;
@@ -1503,6 +1545,10 @@ class Dispatcher extends EventEmitter {
       for (const ID of component.previous) {
         const previous = await this._getComponent(ID);
         if (previous.disable) {
+          continue;
+        }
+        //a previous component on the side of an if which was not chosen will never finish
+        if (await this._isDecidedNotToRun(previous)) {
           continue;
         }
         logTrace(this.projectRootDir, `${this.cwfDir}/${component.name}`, "previous component name =", `${previous.type}(state:${previous.state})`);
@@ -1520,6 +1566,10 @@ class Dispatcher extends EventEmitter {
           }
           const previous = await this._getComponent(src.srcNode);
           if (previous.disable) {
+            continue;
+          }
+          //no file comes from a component on the side of an if which was not chosen
+          if (await this._isDecidedNotToRun(previous)) {
             continue;
           }
           //note: unlike the "previous" loop above, a predecessor stuck at "stage-out" must NOT

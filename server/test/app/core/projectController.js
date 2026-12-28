@@ -596,6 +596,49 @@ describe("project Controller UT", function () {
         expect((await fs.readJson(path.resolve(projectRootDir, projectJsonFilename))).state).to.equal("finished");
       });
     });
+    describe("component joined from both sides of an if through several components and a file link", ()=>{
+      beforeEach(async ()=>{
+        const if0 = await createNewComponent(projectRootDir, projectRootDir, "if", { x: 10, y: 10 });
+        const tasks = [];
+        for (let i = 0; i < 5; i++) {
+          const task = await createNewComponent(projectRootDir, projectRootDir, "task", { x: 10, y: 10 });
+          await updateComponentProperty(projectRootDir, task.ID, "script", scriptName);
+          await fs.outputFile(path.join(projectRootDir, task.name, scriptName), `${scriptPwd}\necho a > a`);
+          tasks.push(task);
+        }
+        const [task0, task1, task2, task3, task4] = tasks;
+        await updateComponentProperty(projectRootDir, if0.ID, "condition", "(()=>{return false})()");
+        //then side: task0 -> task1 -> task4 (control flow), else side: task2 -> task4, and task3 -> task4 (file)
+        await addLink(projectRootDir, if0.ID, task0.ID);
+        await addLink(projectRootDir, task0.ID, task1.ID);
+        await addLink(projectRootDir, task1.ID, task4.ID);
+        await addLink(projectRootDir, if0.ID, task2.ID, true);
+        await addLink(projectRootDir, task2.ID, task4.ID);
+        await addLink(projectRootDir, if0.ID, task3.ID);
+        await addOutputFile(projectRootDir, task3.ID, "a");
+        await addInputFile(projectRootDir, task4.ID, "b");
+        await addFileLink(projectRootDir, task3.ID, "a", task4.ID, "b");
+      });
+      it("should run the joined component without waiting for the components on the side which was not chosen", async ()=>{
+        const result = await Promise.race([
+          runProject(projectRootDir).then(()=>{
+            return "done";
+          }),
+          sleep(20000).then(()=>{
+            return "timeout";
+          })
+        ]);
+        if (result === "timeout") {
+          await stopProject(projectRootDir);
+        }
+        expect(result).to.equal("done");
+        const states = {};
+        for (const name of ["task0", "task1", "task2", "task3", "task4"]) {
+          states[name] = (await fs.readJson(path.resolve(projectRootDir, name, componentJsonFilename))).state;
+        }
+        expect(states).to.deep.equal({ task0: "not-started", task1: "not-started", task2: "finished", task3: "not-started", task4: "finished" });
+      });
+    });
     describe("task in a For component", ()=>{
       beforeEach(async ()=>{
         const for0 = await createNewComponent(projectRootDir, projectRootDir, "for", { x: 10, y: 10 });
