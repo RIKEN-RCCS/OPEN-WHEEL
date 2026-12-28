@@ -527,6 +527,37 @@ describe("project Controller UT", function () {
         expect(validateFinished(if0Json)).to.be.true;
       });
     });
+    describe("re-run of a project with an if that went to the else side (the if went to the then side in the re-run)", ()=>{
+      let task2;
+      beforeEach(async ()=>{
+        const if0 = await createNewComponent(projectRootDir, projectRootDir, "if", { x: 10, y: 10 });
+        const task0 = await createNewComponent(projectRootDir, projectRootDir, "task", { x: 10, y: 10 });
+        const task1 = await createNewComponent(projectRootDir, projectRootDir, "task", { x: 10, y: 10 });
+        task2 = await createNewComponent(projectRootDir, projectRootDir, "task", { x: 10, y: 10 });
+        await updateComponentProperty(projectRootDir, if0.ID, "condition", "(()=>{return false})()");
+
+        for (const task of [task0, task1, task2]) {
+          await updateComponentProperty(projectRootDir, task.ID, "script", scriptName);
+          await fs.outputFile(path.join(projectRootDir, task.name, scriptName), scriptPwd);
+        }
+        await fs.outputFile(path.join(projectRootDir, task2.name, scriptName), `${scriptPwd}\n${exit(1)}`);
+        await addLink(projectRootDir, if0.ID, task0.ID);
+        await addLink(projectRootDir, if0.ID, task1.ID, true);
+        await addLink(projectRootDir, task1.ID, task2.ID);
+      });
+      it("should run the failed component on the else side again and not run the then side", async ()=>{
+        await runProject(projectRootDir);
+        expect((await fs.readJson(path.resolve(projectRootDir, projectJsonFilename))).state).to.equal("failed");
+        await fs.outputFile(path.join(projectRootDir, task2.name, scriptName), scriptPwd);
+        await runProject(projectRootDir);
+        const states = {};
+        for (const name of ["if0", "task0", "task1", "task2"]) {
+          states[name] = (await fs.readJson(path.resolve(projectRootDir, name, componentJsonFilename))).state;
+        }
+        expect(states).to.deep.equal({ if0: "finished", task0: "not-started", task1: "finished", task2: "finished" });
+        expect((await fs.readJson(path.resolve(projectRootDir, projectJsonFilename))).state).to.equal("finished");
+      });
+    });
     describe("task in a For component", ()=>{
       beforeEach(async ()=>{
         const for0 = await createNewComponent(projectRootDir, projectRootDir, "for", { x: 10, y: 10 });
