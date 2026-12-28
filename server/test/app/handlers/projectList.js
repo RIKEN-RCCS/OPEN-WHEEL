@@ -11,7 +11,7 @@ import path from "path";
 import fs from "fs-extra";
 
 //testee
-import { onRemoveProjects } from "../../../app/handlers/projectList.js";
+import { onRemoveProjects, onGetProjectList } from "../../../app/handlers/projectList.js";
 
 //helper functions
 import { createNewProject } from "../../../app/core/projectOperations.js";
@@ -45,6 +45,23 @@ describe("projectList handler UT", ()=>{
   });
   after(async ()=>{
     await fs.remove(testDirRoot);
+  });
+
+  describe("#onGetProjectList", ()=>{
+    it("should remove a project whose directory does not exist any more from the list", async function () {
+      //reading the missing project is retried before it is given up
+      this.timeout(30000);
+      const missing = path.resolve(testDirRoot, "removedProject.wheel");
+      await projectList.unshift({ path: missing });
+      let result;
+      await onGetProjectList({}, (rt)=>{
+        result = rt;
+      });
+      expect(result.map((e)=>{
+        return e.path;
+      })).to.include(projectRootDir).and.not.include(missing);
+      expect(projectList.query("path", missing)).to.be.undefined;
+    });
   });
 
   describe("#onRemoveProjects", ()=>{

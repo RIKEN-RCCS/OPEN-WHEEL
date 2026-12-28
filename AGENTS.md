@@ -7,8 +7,9 @@ common/                  JS code shared between client and server
 documentMD/              markdown documents
 server/                  server js codes
 server/tetst/            server unit test
-test/cypress/e2e         end-to-end test with cypress
-test/cypress/component   component test with cypress
+client/test              client component test with Vitest (no browser)
+test/playwright          end-to-end test with Playwright
+test/playwright-ct       client component test with Playwright (real browser, no server)
 ```
 
 ## important rules

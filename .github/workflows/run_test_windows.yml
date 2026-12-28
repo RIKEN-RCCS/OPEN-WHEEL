@@ -78,8 +78,7 @@ jobs:
           fi
           #mocha keeps ANSI color codes even though stdout is piped, because it
           #detects the CI env var GitHub Actions sets - strip all ANSI CSI
-          #sequences before parsing so the regexes below match reliably (same
-          #issue found with cypress's output in run-specs-sequential.sh).
+          #sequences before parsing so the regexes below match reliably.
           CLEAN_LOG="$(mktemp)"
           sed -E $'s/\x1b\\[[0-9;]*[A-Za-z]//g' "$LOG" > "$CLEAN_LOG"
           mv "$CLEAN_LOG" "$LOG"

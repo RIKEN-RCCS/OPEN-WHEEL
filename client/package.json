@@ -6,13 +6,19 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "vitest run",
+    "gen:fixtures": "node test/fixtures/generateComponents.js"
   },
   "devDependencies": {
+    "@vitest/coverage-istanbul": "^5.1.2",
+    "@vue/test-utils": "^2.6.0",
+    "happy-dom": "^21.0.4",
     "sass": "1.93.2",
     "vite": "^7.1.12",
     "vite-plugin-istanbul": "^9.0.1",
-    "vite-plugin-vue-devtools": "^8.0.3"
+    "vite-plugin-vue-devtools": "^8.0.3",
+    "vitest": "^5.1.2"
   },
   "dependencies": {
     "@mdi/font": "^7.4.47",
