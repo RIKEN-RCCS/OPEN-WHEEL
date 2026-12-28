@@ -1237,6 +1237,15 @@ describe("UT for Dispatcher class", function () {
         expect(ajv.validate(schema2, task1JsonContent)).to.be.true;
       }
     });
+    it("should write conditionResult of break0 in each instance (whether the condition was met was not saved)", async ()=>{
+      const DP = new Dispatcher(projectRootDir, rootWF.ID, projectRootDir, "dummy start time", projectJson.componentPath, {}, "");
+      expect(await DP.start()).to.be.equal("finished");
+
+      for (const [dir, expected] of [[`${for0.name}_0`, false], [`${for0.name}_1`, false], [`${for0.name}_2`, true]]) {
+        const break0Json = await fs.readJson(path.resolve(projectRootDir, dir, break0.name, componentJsonFilename));
+        expect(break0Json.conditionResult, dir).to.equal(expected);
+      }
+    });
   });
   describe("#Continue", ()=>{
     let for0;
