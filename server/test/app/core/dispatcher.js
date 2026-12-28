@@ -985,6 +985,29 @@ describe("UT for Dispatcher class", function () {
       const for0Json = await fs.readJson(path.resolve(projectRootDir, for0.name, componentJsonFilename));
       expect(for0Json.state).to.equal("unknown");
     });
+    it("should make the for loop finished when it is re-run after a failed instance and every trip succeeds (it stayed failed)", async ()=>{
+      const for0 = await createNewComponent(projectRootDir, projectRootDir, "for", { x: 10, y: 10 });
+      await updateComponentProperty(projectRootDir, for0.ID, "start", 0);
+      await updateComponentProperty(projectRootDir, for0.ID, "end", 1);
+      await updateComponentProperty(projectRootDir, for0.ID, "step", 1);
+      projectJson = await fs.readJson(path.resolve(projectRootDir, projectJsonFilename));
+      originalStart = Dispatcher.prototype.start;
+      let failFirstTrip = true;
+      sinon.stub(Dispatcher.prototype, "start").callsFake(function () {
+        if (failFirstTrip && path.basename(this.cwfDir) === `${for0.name}_0`) {
+          return Promise.resolve("failed");
+        }
+        return originalStart.call(this);
+      });
+      const DP = new Dispatcher(projectRootDir, rootWF.ID, projectRootDir, "dummy start time", projectJson.componentPath, {}, "");
+      expect(await DP.start()).to.equal("failed");
+      failFirstTrip = false;
+      const DP2 = new Dispatcher(projectRootDir, rootWF.ID, projectRootDir, "dummy start time", projectJson.componentPath, {}, "");
+      expect(await DP2.start()).to.equal("finished");
+      const for0Json = await fs.readJson(path.resolve(projectRootDir, for0.name, componentJsonFilename));
+      expect(for0Json.state).to.equal("finished");
+      expect(for0Json.numFailed).to.equal(0);
+    });
     it("should make the PS and the project unknown when one of the instances is unknown", async ()=>{
       const PS0 = await createNewComponent(projectRootDir, projectRootDir, "PS", { x: 10, y: 10 });
       await updateComponentProperty(projectRootDir, PS0.ID, "parameterFile", "input.txt.json");
