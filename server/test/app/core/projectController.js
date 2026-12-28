@@ -558,6 +558,44 @@ describe("project Controller UT", function () {
         expect((await fs.readJson(path.resolve(projectRootDir, projectJsonFilename))).state).to.equal("finished");
       });
     });
+    describe("component joined from both sides of an if (it was not run and the project did not finish)", ()=>{
+      beforeEach(async ()=>{
+        const if0 = await createNewComponent(projectRootDir, projectRootDir, "if", { x: 10, y: 10 });
+        const task0 = await createNewComponent(projectRootDir, projectRootDir, "task", { x: 10, y: 10 });
+        const task1 = await createNewComponent(projectRootDir, projectRootDir, "task", { x: 10, y: 10 });
+        const task2 = await createNewComponent(projectRootDir, projectRootDir, "task", { x: 10, y: 10 });
+        await updateComponentProperty(projectRootDir, if0.ID, "condition", "true");
+
+        for (const task of [task0, task1, task2]) {
+          await updateComponentProperty(projectRootDir, task.ID, "script", scriptName);
+          await fs.outputFile(path.join(projectRootDir, task.name, scriptName), scriptPwd);
+        }
+        await addLink(projectRootDir, if0.ID, task0.ID);
+        await addLink(projectRootDir, if0.ID, task1.ID, true);
+        await addLink(projectRootDir, task0.ID, task2.ID);
+        await addLink(projectRootDir, task1.ID, task2.ID);
+      });
+      it("should run the joined component without waiting for the side which was not chosen", async ()=>{
+        const result = await Promise.race([
+          runProject(projectRootDir).then(()=>{
+            return "done";
+          }),
+          sleep(20000).then(()=>{
+            return "timeout";
+          })
+        ]);
+        if (result === "timeout") {
+          await stopProject(projectRootDir);
+        }
+        expect(result).to.equal("done");
+        const states = {};
+        for (const name of ["if0", "task0", "task1", "task2"]) {
+          states[name] = (await fs.readJson(path.resolve(projectRootDir, name, componentJsonFilename))).state;
+        }
+        expect(states).to.deep.equal({ if0: "finished", task0: "finished", task1: "not-started", task2: "finished" });
+        expect((await fs.readJson(path.resolve(projectRootDir, projectJsonFilename))).state).to.equal("finished");
+      });
+    });
     describe("task in a For component", ()=>{
       beforeEach(async ()=>{
         const for0 = await createNewComponent(projectRootDir, projectRootDir, "for", { x: 10, y: 10 });
