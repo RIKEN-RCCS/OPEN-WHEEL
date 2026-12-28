@@ -812,7 +812,8 @@ class Dispatcher extends EventEmitter {
     delete component.subComponent;
     component.name = component.originalName;
     await this._addNextComponent(component);
-    component.state = component.hasFaild ? "failed" : "finished";
+    //unknown takes priority over failed, as in _getState()
+    component.state = component.hasUnknown ? "unknown" : component.hasFaild ? "failed" : "finished";
     const componentDir = this._getComponentDir(component.ID);
     await writeComponentJson(this.projectRootDir, componentDir, component, true);
   }
@@ -956,7 +957,11 @@ class Dispatcher extends EventEmitter {
         await fs.remove(srcDir);
       }
 
-      if (newComponent.state === "failed") {
+      if (newComponent.state === "unknown") {
+        //counted as failed in the progress (not finished successfully), and the loop becomes unknown
+        component.hasUnknown = true;
+        ++component.numFailed;
+      } else if (newComponent.state === "failed") {
         component.hasFaild = true;
         ++component.numFailed;
       } else {
@@ -1064,6 +1069,7 @@ class Dispatcher extends EventEmitter {
     //reset counter
     component.numFailed = 0;
     component.numFinished = 0;
+    let hasUnknownInstance = false;
 
     logDebug(this.projectRootDir, `${this.cwfDir}/${component.name}`, "start paramSpace loop");
 
@@ -1151,12 +1157,17 @@ class Dispatcher extends EventEmitter {
             ++(component.numFinished);
           } else if (newComponent.state === "failed") {
             ++(component.numFailed);
+          } else if (newComponent.state === "unknown") {
+            //counted as failed in the progress (not finished successfully), and the PS becomes unknown
+            ++(component.numFailed);
+            hasUnknownInstance = true;
           } else {
             logWarn(this.projectRootDir, `${this.cwfDir}/${component.name}`, "child state is illegal", newComponent.state);
           }
-          if (representativeInstanceRoot === null || (newComponent.state === "failed" && !representativeIsFailure)) {
+          const isFailure = newComponent.state === "failed" || newComponent.state === "unknown";
+          if (representativeInstanceRoot === null || (isFailure && !representativeIsFailure)) {
             representativeInstanceRoot = instanceRoot;
-            representativeIsFailure = newComponent.state === "failed";
+            representativeIsFailure = isFailure;
           }
           //Emit component state changed for the PS/foreach component itself
           const ee = eventEmitters.get(this.projectRootDir);
@@ -1191,7 +1202,8 @@ class Dispatcher extends EventEmitter {
     logTrace(this.projectRootDir, `${this.cwfDir}/${component.name}`, "gather files done");
     await this._addNextComponent(component);
     logTrace(this.projectRootDir, `${this.cwfDir}/${component.name}`, "add next component done");
-    const state = component.numFailed > 0 ? "failed" : "finished";
+    //unknown takes priority over failed, as in _getState()
+    const state = hasUnknownInstance ? "unknown" : component.numFailed > 0 ? "failed" : "finished";
     delete component.initialized;
     delete component.restarting;
     await this._setComponentState(component, state);

@@ -279,6 +279,8 @@ async function foreachSearchLatestFinishedIndex(component, cwfDir) {
 async function loopInitialize(component, getTripCount, cwfDir) {
   component.numFinished = 0;
   component.numFailed = 0;
+  //an unknown instance of the previous run must not make this run unknown
+  delete component.hasUnknown;
   component.currentIndex = 0;
   if (Array.isArray(component.indexList)) {
     component.currentIndex = component.indexList[0];
