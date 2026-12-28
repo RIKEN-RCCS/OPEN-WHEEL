@@ -5,7 +5,7 @@
 # that of the merge commit is kept.
 set -euo pipefail
 # artifact name of ci.yml : directory in coverage-data
-targets="coverage-server-ut:server-ut coverage-e2e:e2e"
+targets="coverage-server-ut:server-ut coverage-client-ut:client-ut coverage-e2e:e2e"
 data="$(mktemp -d)/data"
 if git ls-remote --exit-code origin refs/heads/coverage-data >/dev/null; then
   git fetch --quiet origin coverage-data

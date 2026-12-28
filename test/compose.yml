@@ -33,7 +33,9 @@ services:
       WHEEL_PORT: 8089
       WHEEL_TEST_REMOTEHOST: testServer
       WHEEL_TEST_REMOTE_PASSWORD: passw0rd
-      WHEEL_LOG_LEVEL: OFF
+      #INFO is needed for the log screen: stdout and stderr of the scripts are sent to the
+      #client at the same level as INFO (checked by the Playwright scenarios S1 and E2)
+      WHEEL_LOG_LEVEL: INFO
       TZ: JST-9
     volumes:
       - "./wheel_config:/root/.wheel"
@@ -57,30 +59,3 @@ services:
     depends_on:
       - wheel_release_test
 
-
-  mock:
-    build:
-      context: .
-      dockerfile: Dockerfile.mock
-    container_name: mock
-    ports:
-      - "3101:3101"
-      - "3102:3102"
-    environment:
-      TZ: JST-9
-
-  gateway:
-    build:
-      context: .
-      dockerfile: Dockerfile.gateway
-    container_name: gateway
-    ports:
-      - "3001:3001"
-    environment:
-      REAL_APP: http://wheel_release_test:8089
-      MOCK_SIO: http://mock:3101
-      MOCK_HTTP: http://mock:3102
-      TZ: JST-9
-    depends_on:
-      - wheel_release_test
-      - mock

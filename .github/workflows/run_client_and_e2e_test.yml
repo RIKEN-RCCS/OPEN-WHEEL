@@ -1,0 +1,140 @@
+name: client test and Playwright E2E
+#T2 (Vitest, no browser), T3 (Playwright component tests in a real browser, no server)
+#and T4 (Playwright against a real WHEEL server in docker), documentMD/design/testing.md
+on:
+  push:
+    branches:
+      - '**'
+      - '!main'
+      - '!maintenance*'
+  #pull requests to main run this through ci.yml
+  workflow_call:
+    inputs:
+      coverage:
+        description: measure the coverage of T2 and T4 and compare them with those of the base (test/coverage-tools/README.md)
+        type: boolean
+        default: false
+concurrency:
+  #a fixed name: in a call from ci.yml, github.workflow is that of ci.yml
+  group: run-client-and-e2e-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  TZ: JST-9
+jobs:
+  client-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          #the commits of the base are needed to find its stored coverage
+          fetch-depth: ${{ inputs.coverage && 30 || 1 }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci
+      - name: Run client test (T2)
+        if: ${{ ! inputs.coverage }}
+        run: npm run test -w client
+      - name: Run client test (T2) with the coverage
+        if: inputs.coverage
+        working-directory: test
+        run: bash coverage-tools/client.sh
+      - name: Compare the coverage with that of the base
+        if: inputs.coverage && github.event_name == 'pull_request'
+        env:
+          #the client tests do not use a server, and the coverage is the same in every run
+          MAX_INCREASE: "0"
+        run: node .github/scripts/coverageGate.mjs test/coverage-output/client-ut/coverage-summary.json client-ut
+      - uses: actions/upload-artifact@v4
+        if: inputs.coverage
+        with:
+          name: coverage-client-ut
+          path: test/coverage-output/client-ut/coverage-summary.json
+          retention-days: 30
+      - name: Install Playwright browser
+        working-directory: test
+        run: npx playwright install --with-deps chromium
+      - name: Run client component test in a browser (T3)
+        working-directory: test
+        run: npm run test:ct
+      - name: Upload T3 report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-ct-report
+          path: |
+            test/playwright-ct-report
+            test/playwright-ct-results
+          if-no-files-found: ignore
+
+  playwright:
+    runs-on: ubuntu-latest
+    env:
+      #compose.coverage.yml builds WHEEL instrumented for the coverage
+      COMPOSE_FILE: ${{ inputs.coverage && 'compose.yml:compose.coverage.yml' || 'compose.yml' }}
+      #test/playwright/fixtures.js collects the coverage of the client
+      WHEEL_COVERAGE: ${{ inputs.coverage && '1' || '' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          #the commits of the base are needed to find its stored coverage
+          fetch-depth: ${{ inputs.coverage && 30 || 1 }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - name: Prepare shared directory
+        run: sudo mkdir -p /tmp/WHEEL_TEST/shared && sudo chmod 777 /tmp/WHEEL_TEST/shared
+      - name: Start WHEEL container
+        working-directory: test
+        run: docker compose up -d --build wheel_release_test wheel_release_test_server wheel_auth
+      - run: npm ci
+      - name: Install Playwright browser
+        working-directory: test
+        run: npx playwright install --with-deps chromium
+      - name: Wait for WHEEL
+        working-directory: test
+        run: npx wait-on http://localhost:8089 http://localhost:8090/login --timeout 300000
+      - name: Run Playwright E2E (T4)
+        working-directory: test
+        run: npx playwright test
+      - name: Collect the coverage
+        if: inputs.coverage
+        working-directory: test
+        run: bash coverage-tools/collect.sh
+      - name: Compare the coverage with that of the base
+        if: inputs.coverage && github.event_name == 'pull_request'
+        env:
+          #the coverage of the server varies a little from run to run (asynchronous processing)
+          MAX_INCREASE: "10"
+        run: node .github/scripts/coverageGate.mjs test/coverage-output/report/coverage-summary.json e2e
+      - uses: actions/upload-artifact@v4
+        if: inputs.coverage
+        with:
+          name: coverage-e2e
+          path: test/coverage-output/report/coverage-summary.json
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        if: inputs.coverage
+        with:
+          name: coverage-e2e-report
+          path: test/coverage-output/report
+          retention-days: 7
+      - name: Collect container log on failure
+        if: failure()
+        run: docker logs wheel > /tmp/wheel.log 2>&1 || true
+      - name: Upload report and log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            test/playwright-report
+            test/playwright-results
+            /tmp/wheel.log
+          if-no-files-found: ignore
+      - name: Stop containers
+        if: always()
+        working-directory: test
+        run: docker compose down || true

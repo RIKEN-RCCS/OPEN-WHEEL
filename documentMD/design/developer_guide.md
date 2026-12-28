@@ -98,10 +98,9 @@ OpenWHEEL/
 │   │   └── routes/        Expressルート
 │   ├── bin/               CLIツール（passwordDBTool等）
 │   └── test/              サーバーサイドユニットテスト
-├── test/                  E2Eテスト（Cypress）
-│   └── cypress/
-│       ├── e2e/           E2Eテストスペック
-│       └── component/     Cypressコンポーネントテスト
+├── client/test/           クライアントのコンポーネントテスト（Vitest）
+├── test/                  E2Eテスト（Playwright）
+│   └── playwright/        E2Eテストのシナリオ
 └── documentMD/            ドキュメント
     ├── design/            設計ドキュメント（本ファイルのディレクトリ）
     └── user_guide/        ユーザーガイド
@@ -217,8 +216,8 @@ async function myFunction(projectRootDir, options) {
 ### 7. テストの追加
 
 - `server/test/app/core/dispatcher.js` にユニットテストを追加
-- `test/cypress/component/` にコンポーネントテストを追加
-- `test/cypress/e2e/` にE2Eテストを追加
+- `client/test/components/` にコンポーネントテストを追加（プロパティ画面は `componentProperty*.test.js` の種別と項目の表に加える）
+- 利用者の作業の流れに関わる場合は、`test/playwright/` の該当するシナリオに手順を加える
 
 ### 8. ドキュメントの更新
 
@@ -245,10 +244,16 @@ npm run test -w server
 # .only を使用して対象テストを絞る（コミット前に必ず .only を削除）
 ```
 
+### クライアントのテスト
+
+```bash
+npm run test -w client
+```
+
 ### E2Eテスト
 
 ```bash
-npm run test:e2e:mock -w test
+npm run test:pw -w test
 ```
 
 詳細は [testing.md](./testing.md) および `TEST_GUIDE.md` を参照。

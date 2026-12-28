@@ -143,7 +143,7 @@ export default [
     arrowParens: true
   }),
   {
-    ignores: ["node_modules/", "server/app/public/", "documentMD/", "server/app/db/version.json", "server/coverage/", "test/coverage-output/"]
+    ignores: ["node_modules/", "server/app/public/", "documentMD/", "server/app/db/version.json", "server/coverage/", "test/coverage-output/", "test/playwright-results/", "test/playwright-report/", "test/playwright-ct-results/", "test/playwright-ct-report/"]
   },
   {
     files: ["client/**/*.js", "client/**/*.vue"],
@@ -160,6 +160,17 @@ export default [
     },
     plugins: {
       vue
+    }
+  },
+  {
+    files: ["client/test/**/*.js", "client/vitest.config.js"],
+    languageOptions: {
+      globals: {
+        ...globals.browser,
+        ...globals.nodeBuiltin,
+        ...globals.node
+      },
+      sourceType: "module"
     }
   },
   {
@@ -234,10 +245,7 @@ export default [
       globals: {
         ...globals.nodeBuiltin,
         ...globals.node,
-        ...globals.mocha,
-        expect: "readonly",
-        cy: "readonly",
-        Cypress: "readonly"
+        ...globals.mocha
       }
     }
   },
@@ -251,9 +259,7 @@ export default [
       globals: {
         ...globals.nodeBuiltin,
         ...globals.node,
-        ...globals.mocha,
-        cy: "readonly",
-        Cypress: "readonly"
+        ...globals.mocha
       }
     }
   },

@@ -1,7 +1,7 @@
 #every check which a pull request to main has to pass. The ruleset of main requires only "ci-ok",
 #so that it does not have to be changed when a job is added or removed.
-#The server UT and the E2E tests must not leave more lines or branches unrun than those of the base
-#(.github/scripts/coverageGate.mjs).
+#The server UT, the client tests (T2) and the E2E tests (T4) must not leave more lines or branches
+#unrun than those of the base (.github/scripts/coverageGate.mjs).
 name: CI
 on:
   pull_request:
@@ -20,8 +20,7 @@ jobs:
   ut-windows:
     uses: ./.github/workflows/run_test_windows.yml
   e2e:
-    uses: ./.github/workflows/run_cypress.yml
-    secrets: inherit
+    uses: ./.github/workflows/run_client_and_e2e_test.yml
     with:
       coverage: true
   ci-ok:

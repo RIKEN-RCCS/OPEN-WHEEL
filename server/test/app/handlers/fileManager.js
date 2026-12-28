@@ -88,6 +88,10 @@ describe("fileManager UT", ()=>{
         { path: path.resolve(testDirRoot), name: "linkpoyo", type: "file", islink: true },
         { path: path.resolve(testDirRoot), name: "linkpuyo", type: "file", islink: true }]);
     });
+    it("should send null if the directory can not be read", async ()=>{
+      await onGetFileList(testDirRoot, { mode: "underComponent", path: path.resolve(testDirRoot, "notExist") }, cb);
+      expect(cb).to.have.been.calledOnceWith(null);
+    });
     describe("reproduction of a wrong behavior of snd", ()=>{
       beforeEach(async ()=>{
         await fs.remove(testDirRoot);

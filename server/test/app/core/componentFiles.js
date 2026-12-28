@@ -16,6 +16,7 @@ import {
   addOutputFile,
   setUploadOndemandOutputFile,
   renameOutputFile,
+  renameInputFile,
   toggleInputFileMandatory,
   toggleOutputFileForceCopy
 } from "../../../app/core/componentFiles.js";
@@ -163,6 +164,55 @@ describe("componentFiles tests", ()=>{
 
       expect(componentJson.outputFiles[0].name).to.equal("new.txt");
       expect(writeComponentJsonStub.calledOnce).to.be.true;
+    });
+  });
+
+  describe("#renameInputFile", ()=>{
+    it("should reject if name is not valid", async ()=>{
+      isValidInputFilenameStub.returns(false);
+      await expect(renameInputFile("/path/to/project", "id123", 0, "invalid@name"))
+        .to.be.rejectedWith("invalid@name is not valid inputFile name");
+    });
+
+    it("should reject if index is out of range", async ()=>{
+      isValidInputFilenameStub.returns(true);
+      getComponentDirStub.resolves("/path/to/component");
+      readComponentJsonStub.resolves({ name: "testComponent", inputFiles: [{ name: "a", src: [] }] });
+      await expect(renameInputFile("/path/to/project", "id123", 1, "b"))
+        .to.be.rejectedWith("invalid index 1");
+    });
+
+    it("should rename inputFile and the file names in the connected components", async ()=>{
+      isValidInputFilenameStub.returns(true);
+      const componentJson = {
+        name: "testComponent",
+        inputFiles: [{ name: "old.txt", src: [{ srcNode: "src1", srcName: "out.txt" }, { srcNode: "src2", srcName: "in.txt" }] }]
+      };
+      //output file connected to the renamed input file
+      const src1Json = {
+        name: "src1",
+        outputFiles: [{ name: "out.txt", dst: [{ dstNode: "id123", dstName: "old.txt" }, { dstNode: "other", dstName: "old.txt" }] }]
+      };
+      //input file of the parent which is forwarded to the renamed input file
+      const src2Json = {
+        name: "src2",
+        outputFiles: [],
+        inputFiles: [{ name: "in.txt", src: [], forwardTo: [{ dstNode: "id123", dstName: "old.txt" }] }, { name: "x", src: [] }]
+      };
+      getComponentDirStub.withArgs("/path/to/project", "id123").resolves("/path/to/component");
+      getComponentDirStub.withArgs("/path/to/project", "src1").resolves("/path/to/src1");
+      getComponentDirStub.withArgs("/path/to/project", "src2").resolves("/path/to/src2");
+      readComponentJsonStub.withArgs("/path/to/component").resolves(componentJson);
+      readComponentJsonStub.withArgs("/path/to/src1").resolves(src1Json);
+      readComponentJsonStub.withArgs("/path/to/src2").resolves(src2Json);
+      writeComponentJsonStub.resolves();
+
+      await renameInputFile("/path/to/project", "id123", 0, "new.txt");
+
+      expect(componentJson.inputFiles[0].name).to.equal("new.txt");
+      expect(src1Json.outputFiles[0].dst).to.deep.equal([{ dstNode: "id123", dstName: "new.txt" }, { dstNode: "other", dstName: "old.txt" }]);
+      expect(src2Json.inputFiles[0].forwardTo).to.deep.equal([{ dstNode: "id123", dstName: "new.txt" }]);
+      expect(writeComponentJsonStub.callCount).to.equal(3);
     });
   });
 
