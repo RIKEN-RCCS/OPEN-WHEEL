@@ -302,10 +302,11 @@ describe("project Controller handler UT", function () {
           clearInterval(timer);
           ee.once("taskDispatched", async (task)=>{
             //the state of the project is decided from the component JSON files, write it as the
-            //executer does before it emits the event
+            //executer does before it emits the event. The file may be being written by the
+            //dispatcher, so read it as WHEEL does (readJsonGreedy retries a partly written file)
             const unknownTask = { ...task, state: "unknown", ignoreFailure: false };
             const filename = path.resolve(task.workingDir, componentJsonFilename);
-            await fs.writeJson(filename, Object.assign(await fs.readJson(filename), { state: "unknown" }), { spaces: 4 });
+            await fs.writeJson(filename, Object.assign(await readComponentJson(task.workingDir), { state: "unknown" }), { spaces: 4 });
             ee.emit("taskStateChanged", unknownTask);
             resolve();
           });
