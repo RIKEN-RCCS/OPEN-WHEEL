@@ -161,6 +161,19 @@ describe("UT for parameterParser", ()=>{
         { target: "valid3", files: ["*.log"], type: "file", list: ["file3.log"] }
       ]);
     });
+    it("should throw an error that names the parameter and the glob if the glob matches no file", async function () {
+      const paramSpace = [
+        { keyword: "fileParam", type: "file", files: ["nomatch*"] }
+      ];
+      let err = null;
+      try {
+        await getParamSpacev2(paramSpace, testDir);
+      } catch (e) {
+        err = e;
+      }
+      expect(err).to.be.an("error");
+      expect(err.message).to.include("fileParam").and.to.include("nomatch*");
+    });
   });
   describe("#getFilenames", ()=>{
     it("should return an array of filenames when file type parameters exist", ()=>{
