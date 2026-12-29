@@ -6,6 +6,7 @@
 import sinon from "sinon";
 import fs from "fs-extra";
 import path from "path";
+import os from "os";
 
 import * as chai from "chai";
 const expect = chai.expect;
@@ -1040,6 +1041,39 @@ describe("gitOperator2", ()=>{
       await gitLFSUntrack(rootDir, filename);
 
       sinon.assert.calledWith(gitAddStub, rootDir, ".gitattributes");
+    });
+  });
+  //the arguments are passed to git as they are, not through a shell
+  describe("with a real repository", ()=>{
+    let rootDir;
+    beforeEach(async ()=>{
+      sinon.restore();
+      rootDir = await fs.mkdtemp(path.join(os.tmpdir(), "wheel-git-args-"));
+      await gitInit(rootDir, "testuser", "testuser@example.com");
+    });
+    afterEach(async ()=>{
+      await fs.remove(rootDir);
+    });
+    it("should not run a command written in a file name", async ()=>{
+      const filename = path.join(rootDir, "x$(touch pwned).txt");
+      await fs.outputFile(filename, "dummy");
+      await gitAdd(rootDir, filename);
+      expect(await fs.pathExists(path.join(rootDir, "pwned"))).to.be.false;
+      expect((await gitStatus(rootDir)).added).to.include("x$(touch pwned).txt");
+    });
+    it("should add and remove a file whose name has parentheses and a space", async ()=>{
+      const filename = path.join(rootDir, "a(1) b.txt");
+      await fs.outputFile(filename, "dummy");
+      await gitAdd(rootDir, filename);
+      expect((await gitStatus(rootDir)).added).to.include("a(1) b.txt");
+      await gitRm(rootDir, filename);
+      expect((await gitStatus(rootDir)).added).not.to.include("a(1) b.txt");
+    });
+    it("should commit with the message as it is", async ()=>{
+      await fs.outputFile(path.join(rootDir, "foo"), "dummy");
+      await gitAdd(rootDir, "foo");
+      await gitCommit(rootDir, "it's \"a test\" $(echo y)");
+      expect(await gitPromise(rootDir, ["log", "-1", "--format=%s"], rootDir)).to.equal("it's \"a test\" $(echo y)\n");
     });
   });
 });
