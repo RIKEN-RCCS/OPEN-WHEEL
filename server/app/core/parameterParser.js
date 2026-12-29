@@ -35,7 +35,7 @@ export function isValidParamAxis(min, max, step) {
     return step < 0;
   }
   //max == min
-  return true;
+  return step !== 0 && !Number.isNaN(step);
 }
 
 /**
