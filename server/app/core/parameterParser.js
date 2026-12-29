@@ -210,6 +210,12 @@ export async function getParamSpacev2(paramSpace, cwd) {
     if (Object.prototype.hasOwnProperty.call(param, "files")) {
       param.type = "file";
       param.list = await expandArrayOfGlob(param.files, cwd);
+      if (param.list.length === 0) {
+        const err = new Error(`no file matches the file parameter ${param.keyword}: ${param.files.join(", ")}`);
+        err.keyword = param.keyword;
+        err.files = param.files;
+        throw err;
+      }
     }
   }
   return cleanParamSpace;
