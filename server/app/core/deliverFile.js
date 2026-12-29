@@ -217,8 +217,82 @@ async function deliverFilesBetweenRemotes(recipe) {
   return { type: "direct-remote-copy", src: `${recipe.srcRoot}/${recipe.srcName}`, dst: `${recipe.dstRoot}/${recipe.dstName}` };
 }
 
+/**
+ * check if a path is under another path
+ * @param {string} child - absolute path
+ * @param {string} parent - absolute path
+ * @returns {boolean} - true if child is under parent
+ */
+function isUnder(child, parent) {
+  const rel = path.relative(parent, child);
+  return rel !== "" && !rel.startsWith("..") && !path.isAbsolute(rel);
+}
+
+/**
+ * split local deliveries so that no file is delivered through a link to a directory of another component
+ * a directory which is delivered while another delivery goes under it is made as a real directory,
+ * and each entry of the source directory is delivered into it instead of the directory itself
+ * @param {{src: string, dst: string}[]} deliveries - deliveries with absolute src and dst paths; other properties are kept
+ * @param {string[]} ignoreNames - entry names in a split directory which are not delivered
+ * @returns {Promise<{dirs: string[], deliveries: object[]}>} - directories to make (parents first) and deliveries to run
+ */
+async function splitNestedDeliveries(deliveries, ignoreNames = []) {
+  const dirs = new Set();
+  let current = deliveries;
+  let expanded = true;
+  while (expanded) {
+    expanded = false;
+    const next = [];
+    for (const e of current) {
+      const nested = current.some((f)=>{
+        return f !== e && isUnder(f.dst, e.dst);
+      });
+      const stats = nested
+        ? await _internal.fs.stat(e.src).catch(()=>{
+            return null;
+          })
+        : null;
+      if (!stats || !stats.isDirectory()) {
+        next.push(e);
+        continue;
+      }
+
+      expanded = true;
+      dirs.add(e.dst);
+
+      for (const name of await _internal.fs.readdir(e.src)) {
+        if (ignoreNames.includes(name)) {
+          continue;
+        }
+        next.push({ ...e, src: path.join(e.src, name), dst: path.join(e.dst, name) });
+      }
+    }
+    current = next;
+  }
+  const sortedDirs = Array.from(dirs).sort((a, b)=>{
+    return a.length - b.length;
+  });
+  return { dirs: sortedDirs, deliveries: current };
+}
+
+/**
+ * make a real directory in place of a link or a file left by an earlier delivery
+ * @param {string} dir - absolute path of the directory
+ */
+async function makeRealDir(dir) {
+  const stats = await _internal.fs.lstat(dir).catch(()=>{
+    return null;
+  });
+  if (stats && !stats.isDirectory()) {
+    await _internal.fs.remove(dir);
+  }
+  await _internal.fs.ensureDir(dir);
+}
+
 export {
   deliverFile,
+  splitNestedDeliveries,
+  makeRealDir,
   deliverFilesOnRemote,
   deliverFilesFromRemote,
   deliverFilesFromHPCISS,
