@@ -877,6 +877,33 @@ describe("UT for Dispatcher class", function () {
     });
   });
 
+  describe("Parameter Study with a file parameter whose glob matches no file", ()=>{
+    let PS0;
+    beforeEach(async ()=>{
+      PS0 = await createNewComponent(projectRootDir, projectRootDir, "PS", { x: 10, y: 10 });
+      await updateComponentProperty(projectRootDir, PS0.ID, "parameterFile", "input.txt.json");
+      projectJson = await fs.readJson(path.resolve(projectRootDir, projectJsonFilename));
+      await fs.outputFile(path.join(projectRootDir, "PS0", "input.txt"), "%%KEYWORD1%%");
+      await fs.writeJson(path.join(projectRootDir, "PS0", "input.txt.json"), {
+        version: 2,
+        targetFiles: [{ targetName: "input.txt" }],
+        params: [{ keyword: "KEYWORD1", type: "files", files: ["nomatch*"] }]
+      }, { spaces: 4 });
+    });
+    it("should make the PS failed with an error that tells the glob matches no file", async ()=>{
+      const DP = new Dispatcher(projectRootDir, rootWF.ID, projectRootDir, "dummy start time", projectJson.componentPath, {}, "");
+      let err = null;
+      try {
+        await DP.start();
+      } catch (e) {
+        err = e;
+      }
+      expect(err).to.be.an("error");
+      expect(err.message).to.include("KEYWORD1").and.to.include("nomatch*");
+      expect((await fs.readJson(path.resolve(projectRootDir, PS0.name, componentJsonFilename))).state).to.equal("failed");
+    });
+  });
+
   describe("#Parameter Study", ()=>{
     let PS0;
     beforeEach(async ()=>{
