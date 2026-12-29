@@ -235,6 +235,8 @@ export function registerJob(hostinfo, task) {
       }
       if (maxStatusCheckError < statusCheckErrorCount) {
         const err = new Error("max status check error exceeded");
+        //the task becomes unknown, not failed (see the executer in executerManager.js and holdingJobs.js)
+        err.jobStatusCheckFaild = true;
         err.numStatusCheckError = statusCheckErrorCount;
         err.maxStatusCheckError = maxStatusCheckError;
         _internal.delRequest(id);
@@ -285,6 +287,8 @@ export function registerJob(hostinfo, task) {
     //faild event does not mean job failure
     result.event.on("failed", (request, hookErr)=>{
       const err = new Error("fatal error occurred during job status check");
+      //the task becomes unknown, not failed (see the executer in executerManager.js and holdingJobs.js)
+      err.jobStatusCheckFaild = true;
       err.request = request;
       if (typeof hookErr !== "undefined") {
         err.hookErr = hookErr;

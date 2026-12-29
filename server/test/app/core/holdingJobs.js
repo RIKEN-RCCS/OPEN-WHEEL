@@ -265,7 +265,7 @@ describe("holding state", function () {
       expect(await fs.pathExists(jmFilename)).to.be.false;
       expect(await readProjectState()).to.equal("unknown");
     });
-    it("a task whose files could not be got back stays stage-out and the project is failed", async ()=>{
+    it("a task whose files could not be got back stays stage-out and the project is stopped (stage-out is not finished)", async ()=>{
       stageOut.callsFake(async (task)=>{
         task.state = "stage-out";
         await fs.writeJson(path.resolve(task.workingDir, componentJsonFilename), task, { spaces: 4 });
@@ -273,7 +273,7 @@ describe("holding state", function () {
       });
       await resumeHoldingJobs(projectRootDir, "client-1");
       expect(await readTaskState(task0)).to.equal("stage-out");
-      expect(await readProjectState()).to.equal("failed");
+      expect(await readProjectState()).to.equal("stopped");
     });
   });
 
@@ -335,6 +335,22 @@ describe("holding state", function () {
         expect(await readProjectState()).to.equal("stopped");
       });
     }
+    it("a job in an instance of a loop: the instance is written from its children, the loop is still running and the project is stopped", async ()=>{
+      const loop = await createNewComponent(projectRootDir, projectRootDir, "for", { x: 10, y: 10 });
+      loop.state = "running";
+      await fs.writeJson(path.resolve(projectRootDir, loop.name, componentJsonFilename), loop, { spaces: 4 });
+      const instanceName = `${loop.name}_0`;
+      await fs.copy(path.resolve(projectRootDir, loop.name), path.resolve(projectRootDir, instanceName));
+      await fs.writeJson(path.resolve(projectRootDir, instanceName, componentJsonFilename),
+        Object.assign({}, loop, { name: instanceName, subComponent: true }), { spaces: 4 });
+      const task0 = await makeRunningTask("100", path.resolve(projectRootDir, instanceName));
+      await fs.writeJson(jmFilename, [task0]);
+      await resumeHoldingJobs(projectRootDir, "client-1");
+      expect(await readTaskState(task0)).to.equal("finished");
+      expect(await readState(instanceName)).to.equal("finished");
+      expect(await readState(loop.name)).to.equal("running");
+      expect(await readProjectState()).to.equal("stopped");
+    });
   });
 
   describe("operations while holding", ()=>{

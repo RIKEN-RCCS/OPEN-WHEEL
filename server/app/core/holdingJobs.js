@@ -26,6 +26,7 @@ import { getChildren } from "./workflowUtil.js";
 import { readComponentJson, writeComponentJson } from "./componentJsonIO.js";
 import { getDateString } from "../lib/utility.js";
 import { getLogger } from "../logSettings.js";
+import { updateAncestorsState, getStateFromChildren, getProjectStateFromRoot } from "./componentStateRule.js";
 
 export const _internal = {
   fs,
@@ -48,66 +49,81 @@ export const _internal = {
   readComponentJson,
   writeComponentJson,
   getLogger,
+  updateAncestorsState,
+  getStateFromChildren,
+  getProjectStateFromRoot,
   //projectRootDir -> { canceled, tasks }
   resuming: new Map()
 };
 
 /**
- * check if all the components under the directory are finished. disabled components are not
- * counted. a workflow whose children are all finished is set to finished (its dispatcher was
- * stopped by the server restart). the other containers (for, while, foreach, PS, stepjob) have
- * their own end process, so they are finished only if they themselves are
+ * check if all the components under the directory are finished, by the old rule (it is only
+ * written to the trace log). disabled components are not counted, nothing is written.
  * @param {string} projectRootDir - project's root path
  * @param {string} dir - directory of the parent component
  * @returns {Promise<boolean>} -
  */
-async function areAllFinished(projectRootDir, dir) {
+async function areAllFinishedByOldRule(projectRootDir, dir) {
   const children = await _internal.getChildren(projectRootDir, dir, true);
-  let allFinished = true;
   for (const child of children) {
     if (child.disable) {
       continue;
     }
     if (child.type !== "workflow") {
-      allFinished = allFinished && child.state === "finished";
+      if (child.state !== "finished") {
+        return false;
+      }
       continue;
     }
-    const childDir = path.resolve(dir, child.name);
-    if (await areAllFinished(projectRootDir, childDir)) {
-      if (child.state !== "finished") {
-        child.state = "finished";
-        await _internal.writeComponentJson(projectRootDir, childDir, child, true);
-      }
-    } else {
-      allFinished = false;
+    if (!await areAllFinishedByOldRule(projectRootDir, path.resolve(dir, child.name))) {
+      return false;
     }
   }
-  return allFinished;
+  return true;
 }
 
 /**
- * decide the project state after holding, by the same rule as Dispatcher._getState():
- * unknown if any job is unknown, failed if any job failed (a task stuck at "stage-out" is
- * counted as failed as in Dispatcher), finished if all the components are finished, and
- * stopped otherwise (the rest of the project is not run yet)
+ * decide the project state after holding by the old rule (it is only written to the trace log)
  * @param {string} projectRootDir - project's root path
  * @param {string[]} states - states of the tasks whose jobs were monitored
  * @returns {Promise<string>} - project state
  */
-async function getStateAfterHolding(projectRootDir, states) {
+async function getStateByOldRule(projectRootDir, states) {
   if (states.includes("unknown")) {
     return "unknown";
   }
   if (states.includes("failed") || states.includes("stage-out")) {
     return "failed";
   }
-  if (await areAllFinished(projectRootDir, projectRootDir)) {
-    const rootWF = await _internal.readComponentJson(projectRootDir);
-    rootWF.state = "finished";
-    await _internal.writeComponentJson(projectRootDir, projectRootDir, rootWF, true);
-    return "finished";
+  return await areAllFinishedByOldRule(projectRootDir, projectRootDir) ? "finished" : "stopped";
+}
+
+_internal.logStateByOldRule = (projectRootDir, state, stateByOldRule)=>{
+  _internal.getLogger(projectRootDir).trace(`project state after holding: ${state} (by the old rule: ${stateByOldRule})`);
+};
+
+/**
+ * decide the project state after holding by the same rule as the end of runProject. there is no
+ * dispatcher, so the ancestors of the tasks whose jobs were monitored are written again from the
+ * bottom to the root from their direct children (loops and PS have their own end process and are
+ * not written, so the ancestors above them are not finished)
+ * @param {string} projectRootDir - project's root path
+ * @param {object[]} tasks - tasks whose jobs were monitored
+ * @param {string[]} states - states of the tasks
+ * @returns {Promise<string>} - project state
+ */
+async function getStateAfterHolding(projectRootDir, tasks, states) {
+  const stateByOldRule = await getStateByOldRule(projectRootDir, states);
+  let rootState;
+  for (const task of tasks) {
+    rootState = await _internal.updateAncestorsState(projectRootDir, task.workingDir);
   }
-  return "stopped";
+  if (typeof rootState === "undefined") {
+    rootState = await _internal.getStateFromChildren(projectRootDir, projectRootDir);
+  }
+  const state = _internal.getProjectStateFromRoot(rootState);
+  _internal.logStateByOldRule(projectRootDir, state, stateByOldRule);
+  return state;
 }
 
 /**
@@ -247,7 +263,7 @@ export async function resumeHoldingJobs(projectRootDir, clientID) {
       return null;
     }
     await removeJobManagerFiles(projectRootDir);
-    const state = await getStateAfterHolding(projectRootDir, states);
+    const state = await getStateAfterHolding(projectRootDir, tasks, states);
     const projectJson = await _internal.setProjectState(projectRootDir, state);
     const ee = _internal.eventEmitters.get(projectRootDir);
     if (projectJson && ee) {
