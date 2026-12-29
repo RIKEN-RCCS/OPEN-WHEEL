@@ -28,6 +28,7 @@ import { createNewComponent } from "../../../app/core/componentOperations.js";
 import { addLink } from "../../../app/core/componentLinks.js";
 import { updateComponentPos } from "../../../app/core/updateComponent.js";
 import { getComponentDir, readComponentJson } from "../../../app/core/componentJsonIO.js";
+import { componentJsonFilename } from "../../../app/db/db.js";
 import { getProjectJson, getProjectState, setProjectState, updateProjectROStatus } from "../../../app/core/projectJsonFileOperator.js";
 import { gitAdd, gitCommit, gitPromise } from "../../../app/core/gitOperator2.js";
 import { updateComponentProperty } from "../../testUtil.js";
@@ -299,8 +300,13 @@ describe("project Controller handler UT", function () {
             return;
           }
           clearInterval(timer);
-          ee.once("taskDispatched", (task)=>{
-            ee.emit("taskStateChanged", { ...task, state: "unknown", ignoreFailure: false });
+          ee.once("taskDispatched", async (task)=>{
+            //the state of the project is decided from the component JSON files, write it as the
+            //executer does before it emits the event
+            const unknownTask = { ...task, state: "unknown", ignoreFailure: false };
+            const filename = path.resolve(task.workingDir, componentJsonFilename);
+            await fs.writeJson(filename, Object.assign(await fs.readJson(filename), { state: "unknown" }), { spaces: 4 });
+            ee.emit("taskStateChanged", unknownTask);
             resolve();
           });
         }, 10);

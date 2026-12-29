@@ -69,6 +69,39 @@ describe("deciding the state from the direct children", ()=>{
     it("should count a not-started child which depends on nothing", ()=>{
       expect(decideStateFromChildren([makeComponent("a", "finished"), makeComponent("b", "not-started")])).to.equal("running");
     });
+
+    for (const type of ["storage", "source"]) {
+      it(`should not count a ${type} which has no file to deliver (it is not run)`, ()=>{
+        const children = [
+          makeComponent("a", "finished"),
+          makeComponent("s", "not-started", { type, outputFiles: [{ name: "x", dst: [] }] })
+        ];
+        expect(decideStateFromChildren(children)).to.equal("finished");
+      });
+    }
+    it("should count a storage which has a file to deliver", ()=>{
+      const children = [
+        makeComponent("s", "not-started", { type: "storage", outputFiles: [{ name: "x", dst: [{ dstNode: "a", dstName: "x" }] }] }),
+        makeComponent("a", "not-started", { inputFiles: [{ name: "x", src: [{ srcNode: "s", srcName: "x" }] }] })
+      ];
+      expect(decideStateFromChildren(children)).to.equal("running");
+    });
+    it("should not count a component on the side of an if which was not chosen even if a finished component delivers a file to it", ()=>{
+      const children = [
+        makeComponent("t", "finished"),
+        makeComponent("if0", "finished", { type: "if", conditionResult: true, next: ["a"], else: ["b"] }),
+        makeComponent("a", "finished", { previous: ["if0"] }),
+        makeComponent("b", "not-started", { previous: ["if0"], inputFiles: [{ name: "x", src: [{ srcNode: "t", srcName: "x" }] }] })
+      ];
+      expect(decideStateFromChildren(children)).to.equal("finished");
+    });
+    it("should count a component which gets a file from a component which is not finished", ()=>{
+      const children = [
+        makeComponent("t", "running"),
+        makeComponent("b", "not-started", { inputFiles: [{ name: "x", src: [{ srcNode: "t", srcName: "x" }] }] })
+      ];
+      expect(decideStateFromChildren(children)).to.equal("running");
+    });
     it("should not count the side of an if which was not chosen and the children behind it", ()=>{
       const children = [
         makeComponent("if0", "finished", { type: "if", conditionResult: false, next: ["a"], else: ["b"] }),

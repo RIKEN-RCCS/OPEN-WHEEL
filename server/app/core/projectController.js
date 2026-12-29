@@ -13,6 +13,7 @@ import { runDeferredCleanups } from "./transferrer.js";
 import { cancelHoldingJobs } from "./holdingJobs.js";
 import { projectJsonFilename, componentJsonFilename } from "../db/db.js";
 import { setProjectState } from "../core/projectJsonFileOperator.js";
+import { getProjectStateFromRoot } from "./componentStateRule.js";
 import { writeComponentJson } from "./componentJsonIO.js";
 import Dispatcher from "./dispatcher.js";
 import { getDateString } from "../lib/utility.js";
@@ -150,9 +151,11 @@ async function runProject(projectRootDir) {
 
   await updateProjectState(projectRootDir, "running", projectJson);
   getLogger(projectRootDir).info("project start");
+  //the state of the root workflow is the state of the project (stopped if it is not finished)
   rootWF.state = await rootDispatcher.start();
-  getLogger(projectRootDir).info(`project ${rootWF.state}`);
-  await updateProjectState(projectRootDir, rootWF.state, projectJson);
+  const state = getProjectStateFromRoot(rootWF.state);
+  getLogger(projectRootDir).info(`project ${state}`);
+  await updateProjectState(projectRootDir, state, projectJson);
   await writeComponentJson(projectRootDir, projectRootDir, rootWF, true);
   _internal.rootDispatchers.delete(projectRootDir);
   //if the dispatcher settled via an external stop (stopProject() -> Dispatcher.remove() ->
@@ -164,7 +167,7 @@ async function runProject(projectRootDir) {
     await _internal.runDeferredCleanups(projectRootDir);
     _internal.releaseRuntimeResources(projectRootDir);
   }
-  return rootWF.state;
+  return state;
 }
 
 export { cleanProject, runProject, stopProject, updateProjectState, releaseRuntimeResources, _internal };

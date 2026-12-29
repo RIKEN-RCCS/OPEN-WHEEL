@@ -265,7 +265,7 @@ describe("holding state", function () {
       expect(await fs.pathExists(jmFilename)).to.be.false;
       expect(await readProjectState()).to.equal("unknown");
     });
-    it("a task whose files could not be got back stays stage-out and the project is failed", async ()=>{
+    it("a task whose files could not be got back stays stage-out and the project is stopped (stage-out is not finished)", async ()=>{
       stageOut.callsFake(async (task)=>{
         task.state = "stage-out";
         await fs.writeJson(path.resolve(task.workingDir, componentJsonFilename), task, { spaces: 4 });
@@ -273,7 +273,7 @@ describe("holding state", function () {
       });
       await resumeHoldingJobs(projectRootDir, "client-1");
       expect(await readTaskState(task0)).to.equal("stage-out");
-      expect(await readProjectState()).to.equal("failed");
+      expect(await readProjectState()).to.equal("stopped");
     });
   });
 

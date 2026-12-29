@@ -27,6 +27,7 @@ import { setComponentStateR, syncComponentStateFrom } from "./componentState.js"
 import { writeComponentJson, readComponentJson, readComponentJsonByID } from "./componentJsonIO.js";
 import { isInitialComponent, removeDuplicatedComponent, hasStoragePath } from "./workflowComponent.js";
 import { getChildren } from "./workflowUtil.js";
+import { getStateFromChildren } from "./componentStateRule.js";
 import { evalCondition, getRemoteWorkingDir, isFinishedState, isSubComponent } from "./dispatchUtils.js";
 import {
   logTrace,
@@ -241,6 +242,8 @@ class Dispatcher extends EventEmitter {
     this.pendingComponents = [];
     this.forceFinishedLoops = [];
     this.children = new Set(); //child dispatcher instance
+    this.delegating = new Set(); //children (sub workflows, instances of loops and PS) which are being run
+    this.loopsCalledInThisRun = new Set(); //IDs of the loops which _loopHandler is called for by this dispatcher
     this.runningTasks = []; //store currently running tasks from this dispatcher object
     this.needToRerun = false;
     if (!taskDB.has(this.projectRootDir)) {
@@ -495,6 +498,24 @@ class Dispatcher extends EventEmitter {
     return state;
   }
 
+  /**
+   * decide the state of this workflow from its direct children when the dispatcher is over
+   * (done or stop). the children which are being run (sub workflows, instances of loops and PS)
+   * are waited for, so that their own state is written before
+   * @param {string} stateByOldRule - state by the flags set while running (_getState())
+   * @returns {Promise<string>} - unknown, failed, running (not all the children are finished) or finished
+   */
+  async _settleState(stateByOldRule) {
+    await Promise.allSettled(Array.from(this.delegating));
+    const state = await getStateFromChildren(this.projectRootDir, this.cwfDir);
+    this._logStateByOldRule(state, stateByOldRule);
+    return state;
+  }
+
+  _logStateByOldRule(state, stateByOldRule) {
+    logTrace(this.projectRootDir, this.cwfDir, `state decided from the children: ${state} (by the old rule: ${stateByOldRule})`);
+  }
+
   _isFinished() {
     logTrace(this.projectRootDir, this.cwfDir, "number of running task, waiting component =", this.runningTasks.length, ",", this.currentSearchList.length);
     return this.runningTasks.length === 0 && this.currentSearchList.length === 0;
@@ -524,11 +545,16 @@ class Dispatcher extends EventEmitter {
         this.removeListener("stop", onStop);
         /*eslint-enable no-use-before-define */
       };
+      let settled = false;
       //never call this.onDone directly except for _jumpHandler
-      this.onDone = (state)=>{
-        logTrace(this.projectRootDir, this.cwfDir, "dispatcher finished with", state);
+      this.onDone = (stateByOldRule)=>{
+        if (settled) {
+          return;
+        }
+        settled = true;
+        logTrace(this.projectRootDir, this.cwfDir, "dispatcher finished");
         removeSettleListeners();
-        resolve(state);
+        resolve(this._settleState(stateByOldRule));
       };
       const onError = (err)=>{
         logTrace(this.projectRootDir, this.cwfDir, "dispatcher terminated with", err);
@@ -536,13 +562,20 @@ class Dispatcher extends EventEmitter {
         reject(err);
       };
       const onStop = ()=>{
+        if (settled) {
+          return;
+        }
+        settled = true;
         logTrace(this.projectRootDir, this.cwfDir, "dispatcher stopped externally");
+        //the old rule is evaluated when it is stopped, as it was before
+        const stateByOldRule = this._getState();
         removeSettleListeners();
         //"stop" fires both for a genuine external stop (remove(), the whole project being
         //aborted because a task failed, or a manual "stop project") and for _jumpHandler's
         //"break" handling (a normal, successful in-workflow loop exit calling pause()
-        //directly) - stoppedExternally (set by remove() itself)
-        //distinguishes the two, so _getState() only reports "stopped" for the former.
+        //directly) - stoppedExternally (set by remove() itself) distinguishes the two. either
+        //way the state is decided from the direct children (_settleState), and a workflow which
+        //is not finished stays running (runProject() makes the project stopped).
         //settle start()'s promise with the current outcome instead of leaving it pending
         //forever either way - otherwise the caller (runProject()) hangs indefinitely and
         //never reaches its own state update/cleanup, which in turn leaves the project stuck
@@ -556,7 +589,7 @@ class Dispatcher extends EventEmitter {
         //the still-in-flight cancellation and can disconnect SSH out from under it. Whoever
         //called pause()/remove() (stopProject()) already owns that teardown once its own
         //await on remove() finishes.
-        resolve(this._getState());
+        resolve(this._settleState(stateByOldRule));
       };
       this.once("done", this.onDone);
       this.once("error", onError);
@@ -781,8 +814,7 @@ class Dispatcher extends EventEmitter {
     }
     this.children.add(child);
 
-    //exception should be catched in caller
-    try {
+    const running = (async ()=>{
       component.state = await child.start();
       await writeComponentJson(this.projectRootDir, childDir, component, true);
       //if component type is not workflow, it must be copied component of PS, for, while or foreach
@@ -793,7 +825,15 @@ class Dispatcher extends EventEmitter {
           ee.emit("componentStateChanged", component);
         }
       }
+    })();
+    //the state of this workflow is decided after the state of the child is written (_settleState)
+    this.delegating.add(running);
+
+    //exception should be catched in caller
+    try {
+      await running;
     } finally {
+      this.delegating.delete(running);
       await this._addNextComponent(component);
       setImmediate(()=>{
         this.emit("dispatch");
@@ -828,9 +868,14 @@ class Dispatcher extends EventEmitter {
   async _loopHandler(getNextIndex, getPrevIndex, isFinished, getTripCount, keepLoopInstance, component) {
     logDebug(this.projectRootDir, `${this.cwfDir}/${component.name}`, "_loopHandler called");
 
-    if (component.initialized && component.currentIndex !== null && component.state === "not-started") {
+    //a loop left running when the project was stopped is restarted as well as a not-started one.
+    //it is running in the later trips of this run too, so only the first call in this run is checked
+    const leftRunning = component.state === "running" && !this.loopsCalledInThisRun.has(component.ID);
+    this.loopsCalledInThisRun.add(component.ID);
+    if (component.initialized && component.currentIndex !== null && (component.state === "not-started" || leftRunning)) {
       logDebug(this.projectRootDir, `${this.cwfDir}/${component.name}`, "restarting from", component.currentIndex);
       component.restarting = true;
+      component.childLoopRunning = false;
     }
     if (!component.restarting && component.childLoopRunning) {
       //send back itself to searchList for next loop trip
@@ -971,7 +1016,8 @@ class Dispatcher extends EventEmitter {
       } else if (newComponent.state === "failed") {
         component.hasFaild = true;
         ++component.numFailed;
-      } else {
+      } else if (newComponent.state === "finished") {
+        //an instance which is not finished (the project was stopped) is run again in the re-run
         ++component.numFinished;
       }
       //Write updated component JSON

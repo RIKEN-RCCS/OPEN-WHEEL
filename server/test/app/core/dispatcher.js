@@ -1924,9 +1924,10 @@ describe("UT for Dispatcher class", function () {
       await DP.remove();
       const state = await startPromise;
       expect(DP.stoppedExternally).to.be.true;
-      //start() must resolve with "stopped" (the documented state for an
-      //externally-stopped project), not "finished" - see #_getState below.
-      expect(state).to.equal("stopped");
+      //the state is decided from the direct children, and stopped is not used for workflows
+      //(runProject() makes the project stopped if the root workflow is not finished). this
+      //project has no children, so it is finished
+      expect(state).to.equal("finished");
     });
 
     it("should NOT set stoppedExternally when the dispatcher finishes naturally", async ()=>{
