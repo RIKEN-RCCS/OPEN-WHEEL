@@ -3,10 +3,9 @@
  * Copyright (c) Research Institute for Information Technology(RIIT), Kyushu University. All rights reserved.
  * See License in the project root for the license information.
  */
-//merge the coverage collected by the E2E tests into one istanbul report (coverage-tools/README.md)
+//merge the coverage of the client collected by T3 and T4 into one istanbul report (coverage-tools/README.md)
 //usage: node coverage-tools/report.js [outputDir]   (default: coverage-output)
 //<outputDir>/client/**/*.json  istanbul coverage of the client (an object or an array of objects)
-//<outputDir>/server*/**/*.json V8 coverage of the WHEEL server (NODE_V8_COVERAGE)
 //-> <outputDir>/report/ (coverage-final.json, coverage-summary.json, html) and a summary on stdout
 //Paths in the containers (/usr/src/...) are replaced with the paths in this repository.
 import path from "path";
@@ -15,7 +14,6 @@ import { fileURLToPath, pathToFileURL } from "url";
 import libCoverage from "istanbul-lib-coverage";
 import libReport from "istanbul-lib-report";
 import reports from "istanbul-reports";
-import v8toIstanbul from "v8-to-istanbul";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "../..");
@@ -65,32 +63,8 @@ function addIstanbul(map, data) {
 }
 
 /**
- * add V8 coverage of the server to the map
- * @param {object} map - istanbul CoverageMap
- * @param {string} filename - V8 coverage file written by NODE_V8_COVERAGE
- */
-async function addServerV8(map, filename) {
-  const { result } = JSON.parse(await fs.readFile(filename, "utf8"));
-  for (const script of result) {
-    if (!script.url.startsWith(`file://${containerRoot}server/app/`) || script.url.includes("/node_modules/")) {
-      continue;
-    }
-    const repoPath = toRepoPath(fileURLToPath(script.url));
-    try {
-      await fs.access(repoPath);
-    } catch {
-      continue;
-    }
-    const converter = v8toIstanbul(repoPath, 0);
-    await converter.load();
-    converter.applyCoverage(script.functions);
-    map.merge(converter.toIstanbul());
-  }
-}
-
-/**
  * merge the coverage and write the report
- * @param {string} outputDir - directory which contains client/ and server*\/
+ * @param {string} outputDir - directory which contains client/
  */
 async function main(outputDir) {
   const map = libCoverage.createCoverageMap({});
@@ -98,14 +72,6 @@ async function main(outputDir) {
     const data = JSON.parse(await fs.readFile(filename, "utf8"));
     for (const e of Array.isArray(data) ? data : [data]) {
       addIstanbul(map, e);
-    }
-  }
-  const serverDirs = (await fs.readdir(outputDir)).filter((e)=>{
-    return e.startsWith("server");
-  });
-  for (const dir of serverDirs) {
-    for (const filename of await listJson(path.join(outputDir, dir))) {
-      await addServerV8(map, filename);
     }
   }
   const reportDir = path.join(outputDir, "report");

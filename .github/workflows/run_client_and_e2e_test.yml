@@ -11,7 +11,7 @@ on:
   workflow_call:
     inputs:
       coverage:
-        description: measure the coverage of T2 and T4 and compare them with those of the base (test/coverage-tools/README.md)
+        description: measure the coverage of T2 and of the client in T3 and T4 and compare them with those of the base (test/coverage-tools/README.md)
         type: boolean
         default: false
 concurrency:
@@ -47,7 +47,7 @@ jobs:
           MAX_INCREASE: "0"
         run: node .github/scripts/coverageGate.mjs test/coverage-output/client-ut/coverage-summary.json client-ut
       - uses: actions/upload-artifact@v4
-        if: inputs.coverage
+        if: always() && inputs.coverage
         with:
           name: coverage-client-ut
           path: test/coverage-output/client-ut/coverage-summary.json
@@ -99,6 +99,14 @@ jobs:
       - name: Run Playwright E2E (T4)
         working-directory: test
         run: npx playwright test
+      #the coverage of T3 is merged with that of the client in T4. The .vue files are compiled as in the build for
+      #T4 only with NODE_ENV=production, in which Vue reports no warnings: the client-test job runs T3 for them
+      - name: Run client component test in a browser (T3) for the coverage
+        if: inputs.coverage
+        working-directory: test
+        env:
+          NODE_ENV: production
+        run: npx playwright test -c playwright-ct.config.js
       - name: Collect the coverage
         if: inputs.coverage
         working-directory: test
@@ -106,17 +114,18 @@ jobs:
       - name: Compare the coverage with that of the base
         if: inputs.coverage && github.event_name == 'pull_request'
         env:
-          #the coverage of the server varies a little from run to run (asynchronous processing)
+          #only the client is counted (T3 and T4). The coverage of T4 varies a little from run to run (asynchronous processing)
           MAX_INCREASE: "10"
-        run: node .github/scripts/coverageGate.mjs test/coverage-output/report/coverage-summary.json e2e
+        run: node .github/scripts/coverageGate.mjs test/coverage-output/report/coverage-summary.json client-browser
       - uses: actions/upload-artifact@v4
-        if: inputs.coverage
+        if: always() && inputs.coverage
         with:
-          name: coverage-e2e
+          name: coverage-client-browser
           path: test/coverage-output/report/coverage-summary.json
           retention-days: 30
+      #kept also when the gate fails, to see which lines are not run
       - uses: actions/upload-artifact@v4
-        if: inputs.coverage
+        if: always() && inputs.coverage
         with:
           name: coverage-e2e-report
           path: test/coverage-output/report
