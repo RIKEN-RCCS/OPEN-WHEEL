@@ -66,7 +66,7 @@ describe("gitOperator2", ()=>{
       spawnStub.returns(cp);
       await gitPromise(cwd, args, rootDir);
       expect(spawnStub.calledOnce).to.be.true;
-      expect(spawnStub.calledWith("git", args, sinon.match({ cwd: cwd, env: process.env, shell: true }))).to.be.true;
+      expect(spawnStub.calledWith("git", args, sinon.match({ cwd: cwd, env: process.env }))).to.be.true;
     });
 
     it("should log stdout and stderr", async ()=>{
@@ -324,7 +324,7 @@ describe("gitOperator2", ()=>{
       sinon.assert.calledWith(
         gitPromiseStub,
         rootDir,
-        ["commit", "-m", `"${message}"`, "--signoff"],
+        ["commit", "-m", message, "--signoff"],
         rootDir
       );
     });
@@ -337,7 +337,7 @@ describe("gitOperator2", ()=>{
       sinon.assert.calledWith(
         gitPromiseStub,
         rootDir,
-        ["commit", "-m", `"${defaultMessage}"`],
+        ["commit", "-m", defaultMessage],
         rootDir
       );
     });
@@ -671,7 +671,7 @@ describe("gitOperator2", ()=>{
       sinon.assert.calledWith(
         gitPromiseStub,
         rootDir,
-        ["clean", "-df", "-e wheel.log", "--", filePatterns],
+        ["clean", "-df", "-e", "wheel.log", "--", filePatterns],
         rootDir
       );
     });
@@ -684,7 +684,7 @@ describe("gitOperator2", ()=>{
       sinon.assert.calledWith(
         gitPromiseStub,
         rootDir,
-        ["clean", "-df", "-e wheel.log"],
+        ["clean", "-df", "-e", "wheel.log"],
         rootDir
       );
     });
@@ -1046,6 +1046,9 @@ describe("gitOperator2", ()=>{
   //the arguments are passed to git as they are, not through a shell
   describe("with a real repository", ()=>{
     let rootDir;
+    const getIndexedFiles = async (dir)=>{
+      return (await gitPromise(dir, ["ls-files", "-z"], dir)).split("\0");
+    };
     beforeEach(async ()=>{
       sinon.restore();
       rootDir = await fs.mkdtemp(path.join(os.tmpdir(), "wheel-git-args-"));
@@ -1059,15 +1062,15 @@ describe("gitOperator2", ()=>{
       await fs.outputFile(filename, "dummy");
       await gitAdd(rootDir, filename);
       expect(await fs.pathExists(path.join(rootDir, "pwned"))).to.be.false;
-      expect((await gitStatus(rootDir)).added).to.include("x$(touch pwned).txt");
+      expect(await getIndexedFiles(rootDir)).to.include("x$(touch pwned).txt");
     });
     it("should add and remove a file whose name has parentheses and a space", async ()=>{
       const filename = path.join(rootDir, "a(1) b.txt");
       await fs.outputFile(filename, "dummy");
       await gitAdd(rootDir, filename);
-      expect((await gitStatus(rootDir)).added).to.include("a(1) b.txt");
+      expect(await getIndexedFiles(rootDir)).to.include("a(1) b.txt");
       await gitRm(rootDir, filename);
-      expect((await gitStatus(rootDir)).added).not.to.include("a(1) b.txt");
+      expect(await getIndexedFiles(rootDir)).not.to.include("a(1) b.txt");
     });
     it("should commit with the message as it is", async ()=>{
       await fs.outputFile(path.join(rootDir, "foo"), "dummy");
