@@ -278,6 +278,51 @@ describe("UT for Dispatcher class", function () {
     });
   });
 
+  describe("a directory and files under it delivered from different components to one inputFile", ()=>{
+    let wfA;
+    let wfB;
+    let wfC;
+    beforeEach(async ()=>{
+      wfA = await createNewComponent(projectRootDir, projectRootDir, "workflow", { x: 10, y: 10 });
+      wfB = await createNewComponent(projectRootDir, projectRootDir, "workflow", { x: 10, y: 10 });
+      wfC = await createNewComponent(projectRootDir, projectRootDir, "workflow", { x: 10, y: 10 });
+      await addOutputFile(projectRootDir, wfA.ID, "out");
+      await addOutputFile(projectRootDir, wfB.ID, "out/*");
+      await addInputFile(projectRootDir, wfC.ID, "in/");
+      await addFileLink(projectRootDir, wfA.ID, "out", wfC.ID, "in/");
+      await addFileLink(projectRootDir, wfB.ID, "out/*", wfC.ID, "in/");
+      await fs.outputFile(path.resolve(projectRootDir, wfA.name, "out", "a.txt"), "a");
+
+      for (let i = 0; i < 20; i++) {
+        await fs.outputFile(path.resolve(projectRootDir, wfB.name, "out", `b${i}.txt`), `b${i}`);
+      }
+      projectJson = await fs.readJson(path.resolve(projectRootDir, projectJsonFilename));
+    });
+    const check = async ()=>{
+      //the directory of the upstream component is not changed
+      expect(await fs.readdir(path.resolve(projectRootDir, wfA.name, "out"))).to.deep.equal(["a.txt"]);
+      //every file is delivered under a real directory of the downstream component
+      const inOut = path.resolve(projectRootDir, wfC.name, "in", "out");
+      expect((await fs.lstat(inOut)).isSymbolicLink()).to.be.false;
+      expect(await fs.readFile(path.resolve(inOut, "a.txt"), "utf8")).to.equal("a");
+
+      for (let i = 0; i < 20; i++) {
+        expect(await fs.readFile(path.resolve(inOut, `b${i}.txt`), "utf8")).to.equal(`b${i}`);
+      }
+    };
+    it("should deliver them under a real directory without writing into the directory of the upstream component", async ()=>{
+      const DP = new Dispatcher(projectRootDir, rootWF.ID, projectRootDir, "dummy start time", projectJson.componentPath, {}, "");
+      expect(await DP.start()).to.be.equal("finished");
+      await check();
+    });
+    it("should replace a link to the directory left by an earlier run", async ()=>{
+      await fs.ensureSymlink(path.resolve(projectRootDir, wfA.name, "out"), path.resolve(projectRootDir, wfC.name, "in", "out"), "dir");
+      const DP = new Dispatcher(projectRootDir, rootWF.ID, projectRootDir, "dummy start time", projectJson.componentPath, {}, "");
+      expect(await DP.start()).to.be.equal("finished");
+      await check();
+    });
+  });
+
   describe("#outputFile delivery functionality", async ()=>{
     let previous;
     let next;
