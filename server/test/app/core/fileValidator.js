@@ -250,6 +250,42 @@ describe("fileValidator UT", function () {
       const result = await checkPSSettingFile(projectRootDir, ps);
       expect(result).to.be.true;
     });
+
+    //same as the start, end and step of a for component
+    for (const [min, max, step] of [[1, 1, 0], [0, 4, 0], [0, 4, -1], [4, 0, 1]]) {
+      it(`should be rejected if a min-max-step parameter has min=${min}, max=${max} and step=${step}`, async function () {
+        const ps = {
+          type: "parameterStudy",
+          ID: "test-ps",
+          name: "test-ps",
+          parameterFile: "params.json"
+        };
+        await fs.ensureDir(path.resolve(projectRootDir, ps.name));
+        await fs.writeJson(path.resolve(projectRootDir, ps.name, "params.json"), {
+          version: 2,
+          targetFiles: [{ targetName: "foo" }],
+          params: [{ keyword: "foo", type: "min-max-step", min, max, step }]
+        });
+
+        await expect(checkPSSettingFile(projectRootDir, ps)).to.be.rejectedWith(/foo/);
+      });
+    }
+    it("should be resolved with true if a min-max-step parameter has the same min and max and a non-zero step", async function () {
+      const ps = {
+        type: "parameterStudy",
+        ID: "test-ps",
+        name: "test-ps",
+        parameterFile: "params.json"
+      };
+      await fs.ensureDir(path.resolve(projectRootDir, ps.name));
+      await fs.writeJson(path.resolve(projectRootDir, ps.name, "params.json"), {
+        version: 2,
+        targetFiles: [{ targetName: "foo" }],
+        params: [{ keyword: "foo", type: "min-max-step", min: 1, max: 1, step: 1 }]
+      });
+
+      expect(await checkPSSettingFile(projectRootDir, ps)).to.be.true;
+    });
   });
 
   describe("checkPSSettingFile with invalid JSON", function () {

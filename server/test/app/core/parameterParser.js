@@ -474,6 +474,9 @@ describe("UT for parameterParser", ()=>{
       expect(isValidParamAxis(0, 0, -1)).to.equal(true);
       expect(isValidParamAxis(-3.5, -3.5, 2)).to.equal(true);
     });
+    it("returns false when min and max are the same and step is 0", ()=>{
+      expect(isValidParamAxis(1, 1, 0)).to.equal(false);
+    });
     it("returns false for increasing range with non-positive step", ()=>{
       expect(isValidParamAxis(1, 10, 0)).to.equal(false);
       expect(isValidParamAxis(-5, 5, -1)).to.equal(false);
