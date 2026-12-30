@@ -38,6 +38,12 @@ describe("key for one run", function () {
   };
   //sshd hands its time zone on to a login, and reads the end of a key in that zone
   const loginEnv = { PATH: process.env.PATH, SSH_CONNECTION: "127.0.0.1 1 127.0.0.1 2", ...(process.env.TZ ? { TZ: process.env.TZ } : {}) };
+  //refused by the sshd, not for another reason such as no connection
+  const refused = async ()=>{
+    const r = await login(key.socketPath, "echo in");
+    expect(r.code).to.not.equal(0);
+    expect(r.out).to.include("Permission denied");
+  };
   const sh = (command)=>{
     return spawnSync("sh", ["-c", command], { encoding: "utf8", env: loginEnv });
   };
@@ -58,10 +64,17 @@ describe("key for one run", function () {
       });
     });
     fs.writeFileSync(path.join(dir, "config"), `Port ${port}\nListenAddress 127.0.0.1\nHostKey ${dir}/host\nPidFile none\nUsePAM no\nStrictModes no\nPasswordAuthentication no\nKbdInteractiveAuthentication no\nAuthorizedKeysFile ${dir}/authorized_keys\n`);
-    sshd = spawn(SSHD, ["-D", "-e", "-f", path.join(dir, "config")], { stdio: "ignore" });
+    //an sshd started by root needs this folder; in a container no service has made it
+    if (process.getuid() === 0) fs.mkdirSync("/run/sshd", { recursive: true, mode: 0o755 });
+    sshd = spawn(SSHD, ["-D", "-e", "-f", path.join(dir, "config")], { stdio: ["ignore", "ignore", "pipe"] });
+    let said = "";
+    sshd.stderr.on("data", (d)=>{
+      said += d;
+    });
+    let up = false;
 
-    for (let i = 0; i < 50; i++) {
-      const up = await new Promise((resolve)=>{
+    for (let i = 0; i < 50 && !up; i++) {
+      up = await new Promise((resolve)=>{
         const c = net.connect(port, "127.0.0.1", ()=>{
           c.destroy();
           resolve(true);
@@ -69,11 +82,12 @@ describe("key for one run", function () {
           return resolve(false);
         });
       });
-      if (up) break;
-      await new Promise((r)=>{
+      if (!up) await new Promise((r)=>{
         return setTimeout(r, 100);
       });
     }
+    //without it, every test that expects a refused login would pass
+    if (!up) throw new Error(`the sshd of this test did not start: ${said}`);
   });
   after(()=>{
     sshd?.kill();
@@ -88,12 +102,12 @@ describe("key for one run", function () {
   });
 
   it("logs in after it is registered and not after it is removed", async ()=>{
-    expect((await login(key.socketPath, "echo in")).code).to.not.equal(0);
+    await refused();
     const r = sh(registerCommand(key, Date.now() + HOUR, quoted()));
     expect(r.status, r.stderr).to.equal(0);
     expect(await login(key.socketPath, "echo in")).to.deep.equal({ code: 0, out: "in\n" });
     expect(sh(removeCommand(key, quoted())).status).to.equal(0);
-    expect((await login(key.socketPath, "echo in")).code).to.not.equal(0);
+    await refused();
     expect(keys()).to.equal("# mine\nssh-ed25519 AAAAother other\n");
     expect(fs.readdirSync(dir).filter((n)=>{
       return n.startsWith(".wheel");
@@ -101,11 +115,11 @@ describe("key for one run", function () {
   });
   it("is refused after its end, and from another place", async ()=>{
     expect(sh(registerCommand(key, Date.now() - HOUR, quoted())).status).to.equal(0);
-    expect((await login(key.socketPath, "echo in")).code).to.not.equal(0);
+    await refused();
     sh(removeCommand(key, quoted()));
     sh(`SSH_CONNECTION="192.0.2.1 1 2 3"; ${registerCommand(key, Date.now() + HOUR, quoted())}`);
     expect(keys()).to.include("from=\"192.0.2.1\"");
-    expect((await login(key.socketPath, "echo in")).code).to.not.equal(0);
+    await refused();
   });
   it("is not registered when the place it is used from is unknown", ()=>{
     const before = keys();
@@ -116,6 +130,7 @@ describe("key for one run", function () {
     sh(registerCommand(key, Date.now() + HOUR, quoted()));
     const r = await login(key.socketPath, "echo in", ["-o", "ExitOnForwardFailure=yes", "-R", "0:127.0.0.1:1"]);
     expect(r.code).to.not.equal(0);
+    expect(r.out).to.include("remote port forwarding failed");
   });
   it("keeps all keys when several runs start and end together", async ()=>{
     const more = await Promise.all([1, 2, 3, 4].map((i)=>{
@@ -152,6 +167,6 @@ describe("key for one run", function () {
     sh(registerCommand(key, Date.now() + HOUR, quoted()));
     key.close();
     expect(fs.existsSync(key.socketPath)).to.be.false;
-    expect((await login(key.socketPath, "echo in")).code).to.not.equal(0);
+    await refused();
   });
 });

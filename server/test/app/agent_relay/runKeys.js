@@ -51,10 +51,17 @@ describe("a run with a key of its own", function () {
       });
     });
     fs.writeFileSync(path.join(dir, "config"), `Port ${port}\nListenAddress 127.0.0.1\nHostKey ${dir}/host\nPidFile none\nUsePAM no\nStrictModes no\nPasswordAuthentication no\nKbdInteractiveAuthentication no\nAuthorizedKeysFile ${file()}\nSetEnv HOME=${home}\n`);
-    sshd = spawn(SSHD, ["-D", "-e", "-f", path.join(dir, "config")], { stdio: "ignore" });
+    //an sshd started by root needs this folder; in a container no service has made it
+    if (process.getuid() === 0) fs.mkdirSync("/run/sshd", { recursive: true, mode: 0o755 });
+    sshd = spawn(SSHD, ["-D", "-e", "-f", path.join(dir, "config")], { stdio: ["ignore", "ignore", "pipe"] });
+    let said = "";
+    sshd.stderr.on("data", (d)=>{
+      said += d;
+    });
+    let up = false;
 
-    for (let i = 0; i < 50; i++) {
-      const up = await new Promise((resolve)=>{
+    for (let i = 0; i < 50 && !up; i++) {
+      up = await new Promise((resolve)=>{
         const c = net.connect(port, "127.0.0.1", ()=>{
           c.destroy();
           resolve(true);
@@ -62,11 +69,12 @@ describe("a run with a key of its own", function () {
           return resolve(false);
         });
       });
-      if (up) break;
-      await new Promise((r)=>{
+      if (!up) await new Promise((r)=>{
         return setTimeout(r, 100);
       });
     }
+    //without it, every test that expects a refused login would pass
+    if (!up) throw new Error(`the sshd of this test did not start: ${said}`);
   });
   after(()=>{
     sshd?.kill();
@@ -146,7 +154,8 @@ describe("a run with a key of its own", function () {
     });
     expect(answer).to.not.equal(0);
   });
-  it("goes on with the login of the person when the key cannot be registered", async ()=>{
+  it("goes on with the login of the person when the key cannot be registered", async function () {
+    if (process.getuid() === 0) this.skip(); //root can write to a read-only folder
     fs.chmodSync(path.join(home, ".ssh"), 0o500);
 
     try {
