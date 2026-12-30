@@ -312,6 +312,23 @@ describe("holding state", function () {
       expect(await readTaskState(task0)).to.equal("finished");
       expect(await readProjectState()).to.equal("stopped");
     });
+    it("a component in a sub workflow which is not run yet: the project is stopped, also by the old rule", async ()=>{
+      const logStateByOldRule = sinon.spy(_internal, "logStateByOldRule");
+      const task0 = await makeRunningTask("100", projectRootDir);
+      await createNewComponent(projectRootDir, path.resolve(projectRootDir, wf0.name), "task", { x: 10, y: 10 });
+      await fs.writeJson(jmFilename, [task0]);
+      await resumeHoldingJobs(projectRootDir, "client-1");
+      expect(await readTaskState(task0)).to.equal("finished");
+      expect(await readProjectState()).to.equal("stopped");
+      expect(logStateByOldRule).to.have.been.calledWith(projectRootDir, "stopped", "stopped");
+    });
+    it("no job is left in the file: the project state is decided from the root workflow", async ()=>{
+      wf0.state = "finished";
+      await fs.writeJson(path.resolve(projectRootDir, wf0.name, componentJsonFilename), wf0, { spaces: 4 });
+      await fs.writeJson(jmFilename, []);
+      await resumeHoldingJobs(projectRootDir, "client-1");
+      expect(await readProjectState()).to.equal("finished");
+    });
     it("a disabled component is not counted", async ()=>{
       const task0 = await makeRunningTask("100", path.resolve(projectRootDir, wf0.name));
       const task1 = await createNewComponent(projectRootDir, projectRootDir, "task", { x: 10, y: 10 });

@@ -79,6 +79,29 @@ describe("deciding the state from the direct children", ()=>{
         expect(decideStateFromChildren(children)).to.equal("finished");
       });
     }
+    it("should not count a storage whose JSON has no outputFiles or no dst (it is not run)", ()=>{
+      const children = [
+        makeComponent("a", "finished"),
+        makeComponent("s0", "not-started", { type: "storage", outputFiles: undefined }),
+        makeComponent("s1", "not-started", { type: "hpciss", outputFiles: [{ name: "x" }] })
+      ];
+      expect(decideStateFromChildren(children)).to.equal("finished");
+    });
+    it("should count a child whose JSON has no previous and no inputFiles as a child which depends on nothing", ()=>{
+      const children = [
+        makeComponent("a", "finished"),
+        makeComponent("b", "not-started", { previous: undefined, inputFiles: undefined })
+      ];
+      expect(decideStateFromChildren(children)).to.equal("running");
+    });
+    it("should not count a child whose JSON has no inputFiles behind a component which is decided not to run", ()=>{
+      const children = [
+        makeComponent("a", "not-started", { disable: true, next: ["b"] }),
+        makeComponent("b", "not-started", { previous: ["a"], inputFiles: undefined }),
+        makeComponent("c", "finished")
+      ];
+      expect(decideStateFromChildren(children)).to.equal("finished");
+    });
     it("should count a storage which has a file to deliver", ()=>{
       const children = [
         makeComponent("s", "not-started", { type: "storage", outputFiles: [{ name: "x", dst: [{ dstNode: "a", dstName: "x" }] }] }),
@@ -94,6 +117,25 @@ describe("deciding the state from the direct children", ()=>{
         makeComponent("b", "not-started", { previous: ["if0"], inputFiles: [{ name: "x", src: [{ srcNode: "t", srcName: "x" }] }] })
       ];
       expect(decideStateFromChildren(children)).to.equal("finished");
+    });
+
+    for (const type of ["viewer", "storage"]) {
+      it(`should count a ${type} on the side of an if which was not chosen if a finished component delivers a file to it`, ()=>{
+        const children = [
+          makeComponent("t", "finished"),
+          makeComponent("if0", "finished", { type: "if", conditionResult: true, next: ["a"], else: ["v"] }),
+          makeComponent("a", "finished", { previous: ["if0"] }),
+          makeComponent("v", "not-started", { type, previous: ["if0"], inputFiles: [{ name: "x", src: [{ srcNode: "t", srcName: "x" }] }] })
+        ];
+        expect(decideStateFromChildren(children)).to.equal("running");
+      });
+    }
+    it("should count a component whose JSON has no previous and which gets a file from a finished component", ()=>{
+      const children = [
+        makeComponent("t", "finished"),
+        makeComponent("b", "not-started", { previous: undefined, inputFiles: [{ name: "x", src: [{ srcNode: "t", srcName: "x" }] }] })
+      ];
+      expect(decideStateFromChildren(children)).to.equal("running");
     });
     it("should count a component which gets a file from a component which is not finished", ()=>{
       const children = [
@@ -222,6 +264,13 @@ describe("deciding the state from the direct children", ()=>{
       await writeState(task0Dir, "failed");
       expect(await updateAncestorsState(projectRootDir, task0Dir)).to.equal("failed");
       expect(await readState(wf0Dir)).to.equal("failed");
+    });
+    it("should write nothing for a directory outside of the project", async ()=>{
+      const outside = path.resolve(testDirRoot, "outside", "task0");
+      await fs.ensureDir(outside);
+      await writeState(projectRootDir, "running");
+      expect(await updateAncestorsState(projectRootDir, outside)).to.equal(undefined);
+      expect(await readState(projectRootDir)).to.equal("running");
     });
     it("should write the instance of a loop but not the loop itself", async ()=>{
       const for0 = await createNewComponent(projectRootDir, projectRootDir, "for", { x: 10, y: 10 });

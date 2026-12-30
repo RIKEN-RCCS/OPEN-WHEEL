@@ -2293,4 +2293,55 @@ describe("UT for Dispatcher class", function () {
       });
     });
   });
+  describe("#_isDecidedNotToRun", ()=>{
+    //components in a workflow which has run an if: if0 went to the then side (a), not to the
+    //else side (b)
+    const components = {
+      if0: { ID: "if0", type: "if", state: "finished", conditionResult: true, next: ["a"], else: ["b"] },
+      a: { ID: "a", type: "task", state: "not-started", previous: ["if0"] },
+      b: { ID: "b", type: "task", state: "not-started", previous: ["if0"] },
+      off: { ID: "off", type: "task", state: "not-started", disable: true },
+      running: { ID: "running", type: "task", state: "running" },
+      waiting: { ID: "waiting", type: "task", state: "not-started", previous: ["running"] }
+    };
+    let DP;
+    beforeEach(()=>{
+      projectJson = { componentPath: {} };
+      DP = new Dispatcher(projectRootDir, rootWF.ID, projectRootDir, "dummy start time", projectJson.componentPath, {}, "");
+      sinon.stub(DP, "_getComponent").callsFake(async (ID)=>{
+        return components[ID];
+      });
+    });
+    afterEach(()=>{
+      sinon.restore();
+    });
+    it("should be true for a component on the side which was not chosen", async ()=>{
+      expect(await DP._isDecidedNotToRun(components.b)).to.be.true;
+    });
+    it("should be false for a component on the chosen side", async ()=>{
+      expect(await DP._isDecidedNotToRun(components.a)).to.be.false;
+    });
+    it("should be false for a component which is not not-started", async ()=>{
+      expect(await DP._isDecidedNotToRun({ ...components.b, state: "finished" })).to.be.false;
+    });
+    it("should ignore a disabled previous component", async ()=>{
+      expect(await DP._isDecidedNotToRun({ ID: "c", type: "task", state: "not-started", previous: ["off", "b"] })).to.be.true;
+    });
+    it("should be true for a component which gets a file only from the side which was not chosen", async ()=>{
+      const c = {
+        ID: "c",
+        type: "task",
+        state: "not-started",
+        parent: rootWF.ID,
+        inputFiles: [{ name: "x", src: [{ srcNode: "b", srcName: "x" }, { srcNode: rootWF.ID, srcName: "y" }] }]
+      };
+      expect(await DP._isDecidedNotToRun(c)).to.be.true;
+    });
+    it("should be false for a component behind a component which may still run", async ()=>{
+      expect(await DP._isDecidedNotToRun({ ID: "c", type: "task", state: "not-started", previous: ["b", "waiting"] })).to.be.false;
+    });
+    it("should be false for a component which depends on nothing", async ()=>{
+      expect(await DP._isDecidedNotToRun({ ID: "c", type: "task", state: "not-started" })).to.be.false;
+    });
+  });
 });
