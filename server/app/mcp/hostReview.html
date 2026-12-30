@@ -1,0 +1,30 @@
+<!doctype html>
+<!--
+ * Copyright (c) Center for Computational Science, RIKEN All rights reserved.
+ * See License in the project root for the license information.
+-->
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>接続先の変更確認 | WHEEL</title>
+<style>
+body{margin:2rem auto;padding:0 1rem;max-width:52rem;font:1rem/1.6 system-ui;color:#173340}
+article{padding:1rem;border:1px solid #b3c9cd;border-radius:.5rem;margin:1rem 0}
+pre{background:#f1f6f7;padding:.8rem;white-space:pre-wrap;overflow-wrap:anywhere}
+button,input{padding:.6rem;margin:.3rem;border:1px solid #517279;border-radius:.3rem;font:inherit}
+button{background:white;cursor:pointer}button:last-child{background:#07645c;color:white}
+</style>
+<main>
+<h1>WHEEL 接続先の変更確認</h1>
+<p>AI からの申請は10分で失効します。接続先、ユーザー、保存先を確認してください。</p>
+<label id="token-field">承認用トークン <input type="password" autocomplete="off" id="token"></label>
+<button id="refresh">一覧を更新</button>
+<p role="status"></p>
+<section></section>
+<h2>SSH 接続の許可</h2>
+<p>設定の保存後、接続を許可するホストを選んでください。許可は画面と AI で共通です。再起動で失効します。取消後も実行中の処理は停止しません。</p>
+<p>接続前にホスト鍵を確認し、専用の ssh-agent に鍵を登録してください。keyFile は空にします。接続後に「一覧を更新」を押すと、今回の許可後に完了した直近の認証結果が表示されます。</p>
+<div id="hosts"></div>
+</main>
+<script type="module" src="host-review/ui.js"></script>
+</html>

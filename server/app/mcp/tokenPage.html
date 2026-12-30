@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<!--
+ * Copyright (c) Center for Computational Science, RIKEN All rights reserved.
+ * See License in the project root for the license information.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>WHEEL MCP tokens</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 46rem; margin: 1.5rem auto; padding: 0 1rem; line-height: 1.4; }
+    h1 { font-size: 1.3rem; }
+    h2 { font-size: 1.05rem; margin-top: 1.5rem; }
+    section { border-top: 1px solid #ccc; }
+    label { display: inline-block; margin: 0.4rem 1rem 0.4rem 0; }
+    input { font: inherit; padding: 0.2rem; }
+    #new-token { width: 100%; font-family: monospace; font-size: 0.85rem; }
+    table { border-collapse: collapse; width: 100%; font-size: 0.9rem; }
+    th, td { text-align: left; padding: 0.3rem 0.4rem; border-bottom: 1px solid #ddd; }
+    td.mono { font-family: monospace; }
+    .note { color: #444; }
+    .ok { color: #126b12; }
+    .bad { color: #a01010; }
+  </style>
+  <script src="ui.js" defer></script>
+</head>
+<body>
+  <h1>WHEEL MCP tokens</h1>
+  <p class="note">An AI agent (MCP client) that uses one of these tokens acts as you, <b id="user">...</b>:
+    its runs sign ssh logins only with your own browser ssh signer. Keep a token like a password.
+    WHEEL keeps only a hash of it; it is shown once, right after you create it.</p>
+
+  <section>
+    <h2>Create a token</h2>
+    <label>Label <input id="label" maxlength="64" placeholder="e.g. laptop agent"></label>
+    <label>Expires after <input id="days" type="number" min="1" max="366" step="1" placeholder="never" style="width:5rem"> days</label>
+    <button id="create" type="button">Create token</button>
+    <div id="created" hidden>
+      <p class="ok">New token (copy it now; it will not be shown again):</p>
+      <input id="new-token" readonly>
+      <button id="copy" type="button">Copy</button>
+      <p class="note">MCP client: <code>Authorization: Bearer &lt;token&gt;</code>; the stdio bridge reads it from the file named by <code>WHEEL_MCP_BRIDGE_TOKEN_FILE</code>.</p>
+    </div>
+  </section>
+
+  <section>
+    <h2>Your tokens</h2>
+    <table>
+      <thead><tr><th>Id</th><th>Label</th><th>Created</th><th>Expires</th><th>State</th><th></th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <p class="note">Revoking a token stops it at once: the agent's next request is refused, and no new ssh login is signed for it.</p>
+  </section>
+  <p id="status" role="status"></p>
+</body>
+</html>

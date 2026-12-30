@@ -37,6 +37,7 @@
   ],
   "dependencies": {
     "@eyalsh/docopt": "^1.0.7",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "ajv": "^8.17.1",
     "ajv-formats": "^3.0.1",
     "axios": "^1.13.1",
@@ -78,7 +79,8 @@
     "stat-mode": "^1.0.0",
     "tar": "^7.5.2",
     "uuid": "^13.0.0",
-    "zip-a-folder": "^3.1.9"
+    "zip-a-folder": "^3.1.9",
+    "zod": "^3.25.76"
   },
   "devDependencies": {
     "c8": "^10.1.3",
