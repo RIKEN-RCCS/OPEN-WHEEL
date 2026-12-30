@@ -6,15 +6,12 @@
 import path from "path";
 import { rootDir } from "../db/db.js";
 import { baseURL } from "../core/global.js";
-import { fileURLToPath } from "url";
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+import { sendPage } from "../mcp/pageScripts.js";
 
 export default (req, res)=>{
   res.cookie("home", rootDir);
   res.cookie("pathSep", path.sep);
   res.cookie("socketIOPath", baseURL);
 
-  res.sendFile(path.join(__dirname, "../public/home.html"));
+  sendPage(req, res, "home");
 };

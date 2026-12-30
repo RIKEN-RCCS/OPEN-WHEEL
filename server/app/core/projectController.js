@@ -3,8 +3,11 @@
  * Copyright (c) Research Institute for Information Technology(RIIT), Kyushu University. All rights reserved.
  * See License in the project root for the license information.
  */
+import { beginRun, stopRun } from "../mcp/stopState.js";
+import { clearComponentLogs } from "../mcp/collab_core/componentLog.js";
 import path from "path";
 import { readJsonGreedy } from "../core/fileUtils.js";
+import { noteRunEnd } from "../mcp/runFiles.js";
 import { gitResetHEAD, gitClean } from "../core/gitOperator2.js";
 import { removeSsh } from "./sshManager.js";
 import { removeExecuters } from "./executerManager.js";
@@ -92,6 +95,7 @@ async function cleanProject(projectRootDir, targetDir) {
   }
   await _internal.gitResetHEAD(projectRootDir, targetDir);
   await _internal.gitClean(projectRootDir, targetDir);
+  if (!targetDir || targetDir === projectRootDir) clearComponentLogs(projectRootDir);
   //project state must be updated by onCleanProject()
   //temp dirs also removed by onCleanProject()
 };
@@ -111,7 +115,9 @@ async function stopProject(projectRootDir, reasonState) {
     if (reasonState) {
       rootDispatcher.setStateFlag(reasonState);
     }
-    await rootDispatcher.remove();
+    await stopRun(projectRootDir, rootDispatcher, ()=>{
+      return rootDispatcher.remove();
+    });
     _internal.rootDispatchers.delete(projectRootDir);
   }
   //deliberately do NOT discard pending deferred remote cleanups here (discarding them leaked
@@ -143,16 +149,25 @@ async function runProject(projectRootDir) {
     getDateString(),
     projectJson.componentPath,
     rootWF.env);
+  beginRun(projectRootDir);
   //the root workflow has no parent. "same as parent" (cleanupFlag 2) on it works as "keep files"
   //(documentMD/user_guide/_reference/4_component/01_Task.md). defaultCleanupRemoteRoot is the
   //cleanupFlag given to the root workflow of a new project (projectOperations.js)
   rootDispatcher.doCleanup = false;
   _internal.rootDispatchers.set(projectRootDir, rootDispatcher);
+  clearComponentLogs(projectRootDir);
 
   await updateProjectState(projectRootDir, "running", projectJson);
   getLogger(projectRootDir).info("project start");
   //the state of the root workflow is the state of the project (stopped if it is not finished)
-  rootWF.state = await rootDispatcher.start();
+  try {
+    rootWF.state = await rootDispatcher.start();
+  } catch (err) {
+    _internal.rootDispatchers.delete(projectRootDir);
+    throw err;
+  } finally {
+    await noteRunEnd(projectRootDir);
+  }
   const state = getProjectStateFromRoot(rootWF.state);
   getLogger(projectRootDir).info(`project ${state}`);
   await updateProjectState(projectRootDir, state, projectJson);

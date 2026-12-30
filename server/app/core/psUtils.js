@@ -6,14 +6,15 @@
 import fs from "fs-extra";
 import path from "path";
 import { glob } from "glob";
-import nunjucks from "nunjucks";
 import { getParamSpacev2 } from "./parameterParser.js";
 import { overwriteByRsync } from "./rsync.js";
+import { allEnded, fillTemplate } from "../mcp/collab_core/templates.js";
+import { within } from "../mcp/collab_core/runPlaces.js";
 
 export const _internal = {
   fs,
   glob,
-  nunjucks,
+  nunjucks: { renderString: fillTemplate },
   overwriteByRsync
 };
 
@@ -45,11 +46,11 @@ export async function getScatterFilesV2(templateRoot, paramSettings) {
  * @returns {Promise} - resolved when all target files are rewirted
  */
 export async function replaceByNunjucks(templateRoot, instanceRoot, targetFiles, params) {
-  return Promise.all(
+  return allEnded(
     targetFiles.map(async (targetFile)=>{
-      const template = (await _internal.fs.readFile(path.resolve(templateRoot, targetFile))).toString();
-      const result = _internal.nunjucks.renderString(template, params);
-      return _internal.fs.outputFile(path.resolve(instanceRoot, targetFile), result);
+      const template = (await _internal.fs.readFile(within(templateRoot, path.resolve(templateRoot, targetFile), "read"))).toString();
+      const result = await _internal.nunjucks.renderString(template, params);
+      return _internal.fs.outputFile(within(instanceRoot, path.resolve(instanceRoot, targetFile), "write"), result);
     })
   );
 }
@@ -67,13 +68,15 @@ export async function replaceByNunjucks(templateRoot, instanceRoot, targetFiles,
 export async function scatterFilesV2(templateRoot, instanceRoot, scatterRecipe, params, logger, useRsync) {
   const p = [];
   for (const recipe of scatterRecipe) {
-    const srcName = _internal.nunjucks.renderString(recipe.srcName, params);
+    const srcName = await _internal.nunjucks.renderString(recipe.srcName, params);
     const srces = await _internal.glob(srcName, { cwd: templateRoot });
     const dstDir = Object.prototype.hasOwnProperty.call(recipe, "dstNode") ? path.join(instanceRoot, recipe.dstNode) : instanceRoot;
-    const dstName = _internal.nunjucks.renderString(recipe.dstName, params);
+    const dstName = await _internal.nunjucks.renderString(recipe.dstName, params);
     for (const src of srces) {
       const dst = recipe.dstName.endsWith("/") || recipe.dstName.endsWith("\\") ? path.join(dstDir, dstName.slice(0, -1), src) : path.join(dstDir, dstName);
       logger(`scatter copy ${path.join(templateRoot, src)} to ${dst}`);
+      within(templateRoot, path.join(templateRoot, src), "read");
+      within(instanceRoot, dst, "write");
       if (useRsync) {
         p.push(_internal.overwriteByRsync(path.join(templateRoot, src), dst));
       } else {
@@ -103,12 +106,14 @@ export async function gatherFilesV2(templateRoot, instanceRoot, gatherRecipe, pa
   const p = [];
   for (const recipe of gatherRecipe) {
     const srcDir = Object.prototype.hasOwnProperty.call(recipe, "srcNode") ? path.join(instanceRoot, recipe.srcNode) : instanceRoot;
-    const srcName = _internal.nunjucks.renderString(recipe.srcName, params);
+    const srcName = await _internal.nunjucks.renderString(recipe.srcName, params);
     const srces = await _internal.glob(srcName, { cwd: srcDir });
-    const dstName = _internal.nunjucks.renderString(recipe.dstName, params);
+    const dstName = await _internal.nunjucks.renderString(recipe.dstName, params);
     for (const src of srces) {
       const dst = recipe.dstName.endsWith("/") || recipe.dstName.endsWith("\\") ? path.join(templateRoot, dstName.slice(0, -1), src) : path.join(templateRoot, dstName);
       logger(`gather copy ${path.join(srcDir, src)} to ${dst}`);
+      within(srcDir, path.join(srcDir, src), "read");
+      within(templateRoot, dst, "write");
       p.push(_internal.fs.copy(path.join(srcDir, src), dst, { overwrite: true }));
     }
   }

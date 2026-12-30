@@ -103,14 +103,15 @@ describe("#register", ()=>{
       direction,
       src,
       dst,
-      task
+      task,
+      opt
     });
 
     const sbsOpts = SBSStub.args[0][0];
     expect(sbsOpts.maxConcurrent).to.equal(2);
     expect(sbsOpts.name).to.equal("transfer-testUser@testHost:2222");
 
-    await sbsOpts.exec({ direction, src, dst, task });
+    await sbsOpts.exec({ direction, src, dst, task, opt });
 
     expect(sshSendStub.calledWith(src, dst, opt)).to.be.true;
     expect(task.preparedTime).to.equal("mockDateString");
@@ -164,12 +165,28 @@ describe("#register", ()=>{
     expect(ret).to.equal("qsubResultMock");
 
     const sbsOpts = SBSStub.args[0][0];
-    await sbsOpts.exec({ direction, src, dst, task });
+    await sbsOpts.exec({ direction, src, dst, task, opt });
 
-    expect(sshRecvStub.calledWith(src, dst, opt)).to.be.true;
+    expect(sshRecvStub.calledWith(src, dst, ["--ignore-times"])).to.be.true;
     expect(sshRecvStub.args[0][4]).to.deep.equal(stageOutRetryableExitCodes);
     expect(task.preparedTime).to.be.undefined;
     expect(loggerDebugStub.notCalled).to.be.true;
+  });
+
+  it("should use the options of each request, not those of the first one", async ()=>{
+    getSshStub.returns({ send: sshSendStub, recv: sshRecvStub });
+    const task = { projectRootDir: "/proj", remotehostID: "hostD" };
+
+    await register({ name: "host" }, task, "send", ["/local"], "/remote/");
+    await register({ name: "host" }, task, "recv", ["/remote/a"], "/local/", ["--exclude=*.tmp"]);
+    expect(SBSStub.calledOnce).to.be.true;
+
+    const { exec } = SBSStub.args[0][0];
+    for (const [request] of qsubAndWaitStub.args) {
+      await exec(request);
+    }
+    expect(sshSendStub.args[0][2]).to.be.undefined;
+    expect(sshRecvStub.args[0][2]).to.deep.equal(["--exclude=*.tmp", "--ignore-times"]);
   });
 
   it("should throw error if direction is invalid", async ()=>{
@@ -194,7 +211,7 @@ describe("#register", ()=>{
 
     let thrownError;
     try {
-      await sbsOpts.exec({ direction, src, dst, task });
+      await sbsOpts.exec({ direction, src, dst, task, opt });
     } catch (err) {
       thrownError = err;
     }

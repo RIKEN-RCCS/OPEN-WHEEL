@@ -303,7 +303,7 @@ describe("#stageOut", ()=>{
 
     expect(getSshStub.calledOnceWithExactly("/proj", "hostB")).to.be.true;
     expect(sshExecStub.calledOnceWithExactly(
-      "find /remote -mindepth 1 -maxdepth 1 ! -name 'result.dat' -exec rm -rf {} +"
+      "find /remote -mindepth 1 -maxdepth 1 ! -name result.dat -exec rm -rf {} +"
     )).to.be.true;
     expect(addDeferredCleanupStub.calledOnceWithExactly("/proj", {
       remoteWorkingDir: "/remote",

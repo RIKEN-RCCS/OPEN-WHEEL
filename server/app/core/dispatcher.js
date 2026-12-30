@@ -3,6 +3,13 @@
  * Copyright (c) Research Institute for Information Technology(RIIT), Kyushu University. All rights reserved.
  * See License in the project root for the license information.
  */
+import * as remoteShell from "../mcp/collab_core/remoteShell.js";
+import { notifyUser as tellPerson } from "../logSettings.js";
+import { recordConditionIssue } from "../mcp/collab_core/componentLog.js";
+import { deliverJobFile } from "../mcp/collab_core/localJob.js";
+import { assertCaseFolder, assertPlainNames, within } from "../mcp/collab_core/runPlaces.js";
+import { allEnded, fillTemplate } from "../mcp/collab_core/templates.js";
+import { closeTemplates } from "../mcp/collab_core/expressions.js";
 import fs from "fs-extra";
 import path from "path";
 import { EventEmitter } from "events";
@@ -11,6 +18,7 @@ import { minimatch } from "minimatch";
 import { debounce } from "perfect-debounce";
 import nunjucks from "nunjucks";
 nunjucks.configure({ autoescape: true });
+closeTemplates(nunjucks);
 import { getLogger } from "../logSettings.js";
 import { remoteHost, componentJsonFilename, filesJsonFilename, statusFilename, rsyncExcludeOptionOfWheelSystemFiles } from "../db/db.js";
 import { getSsh, getSshHostinfo } from "./sshManager.js";
@@ -121,16 +129,16 @@ async function shouldSkipCopy(target, baseDir, skipCopyPatterns) {
  * @param {number} bulkNumber - bulkjob id number
  */
 async function replaceByNunjucksForBulkjob(templateRoot, targetFiles, params, bulkNumber) {
-  return Promise.all(
+  return allEnded(
     targetFiles.map(async (targetFile)=>{
-      const template = (await fs.readFile(path.resolve(templateRoot, targetFile))).toString();
+      const template = (await fs.readFile(within(templateRoot, path.resolve(templateRoot, targetFile), "read"))).toString();
       const temp = replacePathsep(targetFile);
       const arrTargetPath = temp.split(path.posix.sep);
       const targetFileNewname = `${bulkNumber}.${arrTargetPath[arrTargetPath.length - 1]}`;
       arrTargetPath.splice(-1, 1, targetFileNewname);
       const targetFilePath = arrTargetPath.join(path.posix.sep);
-      const result = nunjucks.renderString(template, params);
-      return fs.outputFile(path.resolve(templateRoot, targetFilePath), result);
+      const result = await fillTemplate(template, params);
+      return fs.outputFile(within(templateRoot, path.resolve(templateRoot, targetFilePath), "write"), result);
     })
   );
 }
@@ -187,7 +195,7 @@ async function addGatherFilesToRemoteTasks(projectRootDir, instanceRoot, gatherR
     if (isLocal(taskComponent)) {
       continue;
     }
-    const renderedSrcName = nunjucks.renderString(recipe.srcName, params);
+    const renderedSrcName = await fillTemplate(recipe.srcName, params);
     if (Array.isArray(taskComponent.outputFiles) && taskComponent.outputFiles.some((f)=>{
       return f.name === renderedSrcName;
     })) {
@@ -313,6 +321,7 @@ class Dispatcher extends EventEmitter {
       }
     } catch (err) {
       await this._setComponentState(target, "failed");
+      recordConditionIssue(this.projectRootDir, target.ID, err);
       this.hasFailedComponent = true;
       throw err;
     } finally {
@@ -354,6 +363,8 @@ class Dispatcher extends EventEmitter {
 
       const promises = [];
       for (const target of this.currentSearchList) {
+        if (this.stoppedExternally) break;
+        assertPlainNames(target, this.cwfDir);
         if (target.disable) {
           logInfo(this.projectRootDir, `${this.cwfDir}/${target.name}`, "disabled component");
           continue;
@@ -380,9 +391,6 @@ class Dispatcher extends EventEmitter {
       this.currentSearchList = removeDuplicatedComponent(this.pendingComponents);
       this.currentSearchList = await this._removeComponentsWhichHasDisabledDependency(this.currentSearchList);
       this.pendingComponents = [];
-      this.runningTasks = this.runningTasks.filter((task)=>{
-        return !isFinishedState(task.state);
-      });
       //nothing is running and nothing left waiting can ever become ready (each is blocked on an
       //inputFile from a predecessor whose stage-out permanently failed) - conclude now instead of
       //registering another "dispatch" listener that would never fire again
@@ -405,6 +413,7 @@ class Dispatcher extends EventEmitter {
             `project failed: ${blockedNames} can never start because required input file(s) from ${stuckNames} were never delivered (stage-out stuck). Resolve the transfer and re-run to continue.`);
         }
       }
+      if (this.stoppedExternally) return true;
       if (permanentlyBlocked || this._isFinished()) {
         const state = this._getState();
         this.emit("done", state);
@@ -754,14 +763,19 @@ class Dispatcher extends EventEmitter {
       }
     }
 
+    if (this.stoppedExternally) {
+      await writeComponentJson(this.projectRootDir, component.workingDir, component, true);
+      return;
+    }
     const execFn = isStageOutResume ? execStageOut : exec;
+    this.runningTasks.push(component);
     execFn(component).catch((e)=>{
       logWarn(this.projectRootDir, `${this.cwfDir}/${component.name}`, "failed. rt=", component.rt);
+      if (e?.code === "REMOTE_TEXT_REFUSED") tellPerson(this.projectRootDir, `${component.name}: ${e.message}`);
       logTrace(this.projectRootDir, component.workingDir, "failed due to", e);
     });
     //exec is async function but dispatcher never wait end of task execution
     //it cause error if cancel taskJobs which is waiting for job submittion limit
-    this.runningTasks.push(component);
     this.dispatchedTasks.add(component);
     const ee = eventEmitters.get(this.projectRootDir);
     if (ee) {
@@ -800,6 +814,7 @@ class Dispatcher extends EventEmitter {
         ee.emit("componentStateChanged", component);
       }
     }
+    if (this.stoppedExternally) await new Promise(()=>{}); //a stopped run goes no further
     const ancestorsType = typeof this.ancestorsType === "string" ? `${this.ancestorsType}/${component.type}` : component.type;
     const childEnv = Object.assign({}, this.env, component.env);
     const child = new Dispatcher(this.projectRootDir, component.ID, childDir, this.projectStartTime,
@@ -815,8 +830,17 @@ class Dispatcher extends EventEmitter {
     this.children.add(child);
 
     const running = (async ()=>{
-      component.state = await child.start();
+      try {
+        component.state = await child.start();
+      } catch (error) {
+        if (templateComponent && child.hasFailedComponent) {
+          component.state = "failed";
+          await writeComponentJson(this.projectRootDir, childDir, component, true);
+        }
+        throw error;
+      }
       await writeComponentJson(this.projectRootDir, childDir, component, true);
+      if (child.stoppedExternally) return;
       //if component type is not workflow, it must be copied component of PS, for, while or foreach
       //so, it is no need to emit "componentStateChanged" here.
       if (component.type === "workflow" || component.type === "stepjob") {
@@ -832,6 +856,8 @@ class Dispatcher extends EventEmitter {
     //exception should be catched in caller
     try {
       await running;
+      //a stopped run goes no further. wait here, not in running: _settleState waits for running
+      if (child.stoppedExternally) await new Promise(()=>{});
     } finally {
       this.delegating.delete(running);
       await this._addNextComponent(component);
@@ -847,7 +873,7 @@ class Dispatcher extends EventEmitter {
       logDebug(this.projectRootDir, `${this.cwfDir}/${component.name}`, "copy", lastDir, "to", dstDir);
       await fs.copy(lastDir, dstDir, { overwrite: true, dereference: true }); //dst will be overwrite always
     }
-    if (component.keep === 0) {
+    if (component.keep === 0 && lastDir !== dstDir) {
       logDebug(this.projectRootDir, `${this.cwfDir}/${component.name}`, "remove last instance dir because keep is set to 0");
       await fs.remove(lastDir);
     }
@@ -1133,6 +1159,12 @@ class Dispatcher extends EventEmitter {
       }
       return writeComponentJson(this.projectRootDir, templateRoot, component, true);
     });
+    for (const paramVec of paramVecGenerator(paramSpace)) {
+      const caseName = sanitizePath(paramVec.reduce((p, e)=>{
+        return `${p}_${e.key}_${e.value}`;
+      }, component.name));
+      assertCaseFolder(this.projectRootDir, this.componentPath, path.resolve(this.cwfDir, caseName), component.ID);
+    }
     //templateRoot's descendants (e.g. the task shown when navigating into this PS component)
     //are only ever copied FROM to create each parameter instance and are never themselves
     //executed, so pick one instance to sync their post-run state back from once the run
@@ -1177,8 +1209,8 @@ class Dispatcher extends EventEmitter {
         return e.value;
       })
         .map((e)=>{
-          const src = path.resolve(templateRoot, e);
-          const dst = path.resolve(instanceRoot, e);
+          const src = within(templateRoot, path.resolve(templateRoot, e), "read");
+          const dst = within(instanceRoot, path.resolve(instanceRoot, e), "write");
           logDebug(this.projectRootDir, `${this.cwfDir}/${component.name}`, "parameter: copy from", src, "to", dst);
           return fs.copy(src, dst, { overwrite: component.forceOverwrite });
         }));
@@ -1355,8 +1387,8 @@ class Dispatcher extends EventEmitter {
       })
         .map((e)=>{
           //I dont know it's OK or harmful to disable no-loop-func here
-          const src = path.resolve(templateRoot, e);
-          const dst = path.resolve(templateRoot, `${countBulkNum}.${e}`);
+          const src = within(templateRoot, path.resolve(templateRoot, e), "read");
+          const dst = within(templateRoot, path.resolve(templateRoot, `${countBulkNum}.${e}`), "write");
           logDebug(this.projectRootDir, `${this.cwfDir}/${component.name}`, "parameter: copy from", src, "to", dst);
           return fs.copy(src, dst);
         }));
@@ -1387,6 +1419,8 @@ class Dispatcher extends EventEmitter {
               .filter((e)=>{
                 return !e.name.endsWith(componentJsonFilename);
               }).map((e)=>{
+                within(currentDir, path.join(currentDir, e.name), "read", true);
+                within(storagePath, path.join(storagePath, e.name), "read", true);
                 return fs.copy(path.join(currentDir, e.name), path.join(storagePath, e.name), {
                   dereference: true
                 });
@@ -1399,7 +1433,7 @@ class Dispatcher extends EventEmitter {
         });
         const remotehostID = remoteHost.getID("name", component.host);
         const ssh = getSsh(this.projectRootDir, remotehostID);
-        await ssh.send(targetsToCopy, `${storagePath}/`, ["-vv", ...rsyncExcludeOptionOfWheelSystemFiles]);
+        await ssh.send(targetsToCopy, `${remoteShell.plainPlace(storagePath, "The storage path")}/`, ["-vv", ...rsyncExcludeOptionOfWheelSystemFiles]);
       }
     }
     //clean up curentDir
@@ -1452,7 +1486,7 @@ class Dispatcher extends EventEmitter {
       const remotehostID = remoteHost.getID("name", component.host);
       const ssh = getSsh(this.projectRootDir, remotehostID);
       const hostinfo = getSshHostinfo(this.projectRootDir, remotehostID);
-      const prefix = hostinfo.path ? `-p ${hostinfo.path}` : "";
+      const prefix = hostinfo.path ? `-p ${remoteShell.place(hostinfo.path)}` : "";
 
       const { output, rt } = await ssh.execAndGetOutput(`mktemp -d ${prefix} WHEEL_TMP_XXXXXXXX`);
       if (rt !== 0) {
@@ -1492,7 +1526,7 @@ class Dispatcher extends EventEmitter {
       }
 
       logDebug(this.projectRootDir, `${this.cwfDir}/${component.name}`, "remove remote temp dir", component.remoteTempDir);
-      await ssh.exec(`rm -fr ${component.remoteTempDir}`);
+      await ssh.exec(`rm -fr ${remoteShell.place(component.remoteTempDir)}`);
     }
 
     await this._addNextComponent(component);
@@ -1537,6 +1571,12 @@ class Dispatcher extends EventEmitter {
   //transfer did not complete) and is not currently being retried by this dispatcher
   _isStuckStageOut(component) {
     return component.state === "stage-out" && !this.runningTasks.some((t)=>{
+      return t.ID === component.ID;
+    });
+  }
+
+  _isRunning(component) {
+    return this.runningTasks.some((t)=>{
       return t.ID === component.ID;
     });
   }
@@ -1598,7 +1638,7 @@ class Dispatcher extends EventEmitter {
           continue;
         }
         logTrace(this.projectRootDir, `${this.cwfDir}/${component.name}`, "previous component name =", `${previous.type}(state:${previous.state})`);
-        if (!isFinishedState(previous.state) && previous.type !== "stepjobTask" && !this._isStuckStageOut(previous)) {
+        if ((!isFinishedState(previous.state) || this._isRunning(previous)) && previous.type !== "stepjobTask" && !this._isStuckStageOut(previous)) {
           logTrace(this.projectRootDir, `${this.cwfDir}/${component.name}`, "is not ready because", `${this.cwfDir}${previous.name}`, "is not finished");
           return false;
         }
@@ -1621,7 +1661,7 @@ class Dispatcher extends EventEmitter {
           //note: unlike the "previous" loop above, a predecessor stuck at "stage-out" must NOT
           //be treated as ready here - its job succeeded but the file this component actually
           //needs never arrived, so proceeding would run against missing/stale data
-          if (!isFinishedState(previous.state) && previous.type !== "stepjobTask") {
+          if ((!isFinishedState(previous.state) || this._isRunning(previous)) && previous.type !== "stepjobTask") {
             logTrace(this.projectRootDir, `${this.cwfDir}/${component.name}`, "is not ready because", inputFile, "from", `${previous.name}(${previous.ID})`, "is not arrived");
             return false;
           }
@@ -1666,6 +1706,7 @@ class Dispatcher extends EventEmitter {
   }
 
   async _setComponentState(component, state) {
+    if (this.stoppedExternally) return;
     if (component.state === state) {
       return;
     }
@@ -1715,7 +1756,7 @@ class Dispatcher extends EventEmitter {
         if (checkFilesLocally) {
           await fs.stat(path.join(componentDir, renderedName));
         } else {
-          const rt = await ssh.exec(`test -e ${path.join(remoteWorkingDir, renderedName)}`, 0, logTrace.bind(null, this.projectRootDir, `${this.cwfDir}/${component.name}`));
+          const rt = await ssh.exec(`test -e ${remoteShell.place(remoteWorkingDir)}/${remoteShell.word(renderedName)}`, 0, logTrace.bind(null, this.projectRootDir, `${this.cwfDir}/${component.name}`));
           if (rt !== 0) {
             missing = true;
           }
@@ -1758,7 +1799,7 @@ class Dispatcher extends EventEmitter {
         if (checkFilesLocally) {
           await fs.stat(path.join(componentDir, renderedName));
         } else {
-          const rt = await ssh.exec(`test -e ${path.join(remoteWorkingDir, renderedName)}`, 0, logTrace.bind(null, this.projectRootDir, `${this.cwfDir}/${component.name}`));
+          const rt = await ssh.exec(`test -e ${remoteShell.place(remoteWorkingDir)}/${remoteShell.word(renderedName)}`, 0, logTrace.bind(null, this.projectRootDir, `${this.cwfDir}/${component.name}`));
           if (rt !== 0) {
             logWarn(this.projectRootDir, `${this.cwfDir}/${component.name}`, "mandatory inputFile does not exist on remote:", renderedName);
             return false;
@@ -2086,7 +2127,7 @@ class Dispatcher extends EventEmitter {
           if (hasGlob || recipe.dstName.endsWith(path.posix.sep) || recipe.dstName.endsWith(path.win32.sep)) {
             newPath = path.resolve(newPath, srcFile);
           }
-          p2.push({ promise: deliverFile(oldPath, newPath, recipe.forceCopy), mandatory: recipe.mandatory });
+          p2.push({ promise: deliverJobFile(deliverFile, this.projectRootDir, recipe, oldPath, newPath), mandatory: recipe.mandatory });
         }
       }
     }
@@ -2099,7 +2140,7 @@ class Dispatcher extends EventEmitter {
       if (outcome.status === "fulfilled") {
         logTrace(this.projectRootDir, `${this.cwfDir}/${component.name}`, "make", outcome.value.type, "from ", outcome.value.src, "to", outcome.value.dst);
         results.push(outcome.value);
-      } else if (p2[i].mandatory) {
+      } else if (p2[i].mandatory || outcome.reason?.code === "OUTSIDE_COMPONENT") {
         logWarn(this.projectRootDir, `${this.cwfDir}/${component.name}`, "mandatory inputFile transfer failed:", outcome.reason);
         mandatoryErrors.push(outcome.reason);
       } else {

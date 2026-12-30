@@ -3,6 +3,8 @@
  * Copyright (c) Research Institute for Information Technology(RIIT), Kyushu University. All rights reserved.
  * See License in the project root for the license information.
  */
+import { withoutEdits } from "../mcp/inTurn.js";
+import { clearComponentLogs } from "../mcp/collab_core/componentLog.js";
 import path from "path";
 import fs from "fs-extra";
 import { getLogger, notifyUser } from "../logSettings.js";
@@ -17,11 +19,14 @@ import { getProjectState } from "../core/projectJsonFileOperator.js";
 //from the home screen without a warning)
 const runningStates = ["preparing", "running"];
 
+import { getRevision } from "../mcp/revision.js";
 const getAllProject = async ()=>{
   const pj = await Promise.all(projectList.getAll().map(async (v)=>{
     let rt;
     try {
+      const editRevision = getRevision(v.path);
       const projectJson = await readJsonGreedy(path.join(v.path, projectJsonFilename));
+      projectJson.editRevision = editRevision;
       rt = Object.assign(projectJson, v);
     } catch {
       getLogger().warn(v, "read failed remove from the list");
@@ -89,24 +94,45 @@ export const onRemoveProjects = async (socket, ids, cb)=>{
     await sendProjectListIfExists(socket, ()=>{});
     return cb(false);
   }
-  await projectListAdaptor(socket, cb, async ()=>{
-    await Promise.all(
-      ids.map((id)=>{
-        const target = projectList.get(id);
-        const projectRootDir = target.path;
-        discardPendingSaves(projectRootDir);
-        return Promise.all([
-          removeTempd(projectRootDir, "viewer"),
-          removeTempd(projectRootDir, "download"),
-          fs.remove(projectRootDir)]);
-      })
-    );
-    await projectList.removeMany(ids);
+  //before withoutEdits(), which writes the pending saves
+  ids.forEach((id)=>{
+    const target = projectList.get(id);
+    if (target) discardPendingSaves(target.path);
+  });
+  await projectListAdaptor(socket, cb, ()=>{
+    return withoutEdits(ids.map((id)=>{
+      return projectList.get(id).path;
+    }), async ()=>{
+      await Promise.all(
+        ids.map((id)=>{
+          const target = projectList.get(id);
+          const projectRootDir = target.path;
+          clearComponentLogs(projectRootDir);
+          discardPendingSaves(projectRootDir);
+          return Promise.all([
+            removeTempd(projectRootDir, "viewer"),
+            removeTempd(projectRootDir, "download"),
+            fs.remove(projectRootDir)]);
+        })
+      );
+      await projectList.removeMany(ids);
+    });
   });
 };
 export const onAddProject = async (socket, projectDir, description, cb)=>{
   await projectListAdaptor(socket, cb, addProject.bind(null, projectDir, description));
 };
-export const onRenameProject = async (socket, id, newName, oldDir, cb)=>{
-  await projectListAdaptor(socket, cb, renameProject.bind(null, id, newName, oldDir));
+import { editFromHome } from "../mcp/homeEdits.js";
+export const onRenameProject = async (socket, id, newName, oldDir, snapshot, cb)=>{
+  if (typeof snapshot === "function") {
+    cb = snapshot;
+    snapshot = undefined;
+  }
+  await projectListAdaptor(socket, (result)=>{
+    return cb(result === true);
+  }, ()=>{
+    return editFromHome(oldDir, id, "renameProject", ()=>{
+      return renameProject(id, newName, oldDir);
+    }, snapshot);
+  });
 };

@@ -3,6 +3,7 @@
  * Copyright (c) Research Institute for Information Technology(RIIT), Kyushu University. All rights reserved.
  * See License in the project root for the license information.
  */
+import * as remoteShell from "../mcp/collab_core/remoteShell.js";
 import SBS from "simple-batch-system";
 import { getLogger } from "../logSettings.js";
 import { getDateString } from "../lib/utility.js";
@@ -43,7 +44,7 @@ export function getKey(task) {
 export async function register(hostinfo, task, direction, src, dst, opt) {
   if (!_internal.transferrers.has(getKey(task))) {
     const transferrer = new _internal.SBS({
-      exec: async ({ direction, src, dst, task })=>{
+      exec: async ({ direction, src, dst, task, opt })=>{
         const ssh = _internal.getSsh(task.projectRootDir, task.remotehostID);
         if (direction === "send") {
           _internal.getLogger(task.projectRootDir).debug(`send ${task.workingDir} to ${task.remoteWorkingDir} start`);
@@ -51,7 +52,11 @@ export async function register(hostinfo, task, direction, src, dst, opt) {
           task.preparedTime = _internal.getDateString(true, true);
           _internal.getLogger(task.projectRootDir).debug(`send ${task.workingDir} to ${task.remoteWorkingDir} finished`);
         } else if (direction === "recv") {
-          await ssh.recv(src, dst, opt, undefined, stageOutRetryableExitCodes);
+          //a loop starts every turn with a copy of the files of the turn before. rsync would take a new
+          //file of the same size and the same second for unchanged, and the old result would stay
+          await ssh.recv(src.map((name)=>{
+            return typeof name === "string" ? remoteShell.pattern(name) : name;
+          }), dst, [...(opt || []), "--ignore-times"], undefined, stageOutRetryableExitCodes);
         } else {
           const err = new Error("invalid direction");
           err.direction = direction;
@@ -64,7 +69,7 @@ export async function register(hostinfo, task, direction, src, dst, opt) {
     _internal.transferrers.set(getKey(task), transferrer);
   }
   const transferrer = _internal.transferrers.get(getKey(task));
-  return transferrer.qsubAndWait({ direction, src, dst, task });
+  return transferrer.qsubAndWait({ direction, src, dst, task, opt });
 }
 
 /**

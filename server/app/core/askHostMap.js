@@ -26,7 +26,11 @@ function isValidHostMap(hostMap, hosts) {
   const oldRemotehostLabels = hosts.map((host)=>{
     return host.hostname;
   });
-  return Object.entries(hostMap).some(([oldHost, newHost])=>{
+  //every host of the project needs a known new one
+  const complete = oldRemotehostLabels.every((oldHost)=>{
+    return remotehostLabels.includes(hostMap[oldHost]);
+  });
+  return complete && Object.entries(hostMap).some(([oldHost, newHost])=>{
     if (typeof newHost !== "string") {
       getLogger().error("newHost must be string", newHost);
       return false;

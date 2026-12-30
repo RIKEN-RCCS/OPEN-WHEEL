@@ -140,7 +140,13 @@ export async function getStatusCode(JS, task, statCmdRt, outputText) {
     return task.rt;
   }
   if (task.type === "bulkjobTask") {
-    await _internal.createBulkStatusFile(task, rtCodeList, jobStatusList);
+    //the lists are in the order of the sub jobs, but the first bulk number is not always 0
+    const [rtByNumber, jobStatusByNumber] = [rtCodeList, jobStatusList].map((list)=>{
+      return Object.fromEntries(list.map((code, i)=>{
+        return [Number(task.startBulkNumber) + i, code];
+      }));
+    });
+    await _internal.createBulkStatusFile(task, rtByNumber, jobStatusByNumber);
   }
   task.rt = parseInt(strRt, 10);
   return task.rt;

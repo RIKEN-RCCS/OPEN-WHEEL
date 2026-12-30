@@ -3,6 +3,7 @@
  * Copyright (c) Research Institute for Information Technology(RIIT), Kyushu University. All rights reserved.
  * See License in the project root for the license information.
  */
+import * as remoteShell from "../mcp/collab_core/remoteShell.js";
 import path from "path";
 import { addX, replaceCRLF } from "./fileUtils.js";
 import { setTaskState, needDownload, makeDownloadRecipe } from "./execUtils.js";
@@ -87,6 +88,7 @@ export async function stageIn(task) {
 
   //register send request
   try {
+    remoteShell.plainPlace(task.remoteWorkingDir, "The folder of the component");
     return await _internal.register(hostinfo, task, "send", [task.workingDir], `${path.posix.dirname(task.remoteWorkingDir)}/`);
   } catch (e) {
     //task.state must not be left on the non-terminal "stage-in" state or the dispatcher will wait forever
@@ -167,14 +169,14 @@ export async function stageOut(task) {
         if (symlinkTargetNames.length === 0) {
           //no symlink targets: full cleanup
           _internal.getLogger(task.projectRootDir).debug("(remote) rm -fr", task.remoteWorkingDir);
-          await ssh.exec(`rm -fr ${task.remoteWorkingDir}`);
+          await ssh.exec(`rm -fr ${remoteShell.place(task.remoteWorkingDir)}`);
         } else {
           //partial cleanup: delete everything except files used as remote symlink targets
           _internal.getLogger(task.projectRootDir).debug("(remote) partial cleanup, keeping", symlinkTargetNames, "in", task.remoteWorkingDir);
           const excludes = symlinkTargetNames.map((name)=>{
-            return `! -name '${name}'`;
+            return `! -name ${remoteShell.word(name)}`;
           }).join(" ");
-          await ssh.exec(`find ${task.remoteWorkingDir} -mindepth 1 -maxdepth 1 ${excludes} -exec rm -rf {} +`);
+          await ssh.exec(`find ${remoteShell.place(task.remoteWorkingDir)} -mindepth 1 -maxdepth 1 ${excludes} -exec rm -rf {} +`);
           //register symlink targets for cleanup after project execution finishes
           _internal.addDeferredCleanup(task.projectRootDir, { remoteWorkingDir: task.remoteWorkingDir, remotehostID: task.remotehostID, symlinkTargetNames });
         }
@@ -224,10 +226,10 @@ export async function runDeferredCleanups(projectRootDir) {
     try {
       for (const name of symlinkTargetNames) {
         logger.debug("(deferred cleanup) rm -rf", `${remoteWorkingDir}/${name}`);
-        await ssh.exec(`rm -rf ${remoteWorkingDir}/${name}`);
+        await ssh.exec(`rm -rf ${remoteShell.place(remoteWorkingDir)}/${remoteShell.pattern(name)}`);
       }
       logger.debug("(deferred cleanup) rm -fr", remoteWorkingDir);
-      await ssh.exec(`rm -fr ${remoteWorkingDir}`);
+      await ssh.exec(`rm -fr ${remoteShell.place(remoteWorkingDir)}`);
     } catch (e) {
       logger.warn("deferred remote cleanup failed but ignored", e);
     }

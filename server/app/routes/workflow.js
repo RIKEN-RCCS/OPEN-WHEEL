@@ -8,10 +8,7 @@ import { projectJsonFilename } from "../db/db.js";
 import { readProject } from "../core/projectOperations.js";
 import { readComponentJson } from "../core/componentJsonIO.js";
 import { baseURL } from "../core/global.js";
-import { fileURLToPath } from "url";
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+import { sendPage } from "../mcp/pageScripts.js";
 
 export async function get(req, res) {
   //accept GET method only for reload case
@@ -19,7 +16,7 @@ export async function get(req, res) {
     return;
   }
   res.cookie("socketIOPath", baseURL);
-  res.sendFile(path.resolve(__dirname, "../public/workflow.html"));
+  sendPage(req, res, "workflow");
 }
 export async function post(req, res) {
   const projectRootDir = req.body.project;
@@ -32,5 +29,5 @@ export async function post(req, res) {
   res.cookie("rootDir", newProjectRootDir);
   res.cookie("project", path.resolve(newProjectRootDir, projectJsonFilename));
   res.cookie("socketIOPath", baseURL);
-  res.sendFile(path.resolve(__dirname, "../public/workflow.html"));
+  sendPage(req, res, "workflow");
 }

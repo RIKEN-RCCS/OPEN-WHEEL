@@ -16,6 +16,7 @@ chai.use(sinonChai);
 import { onGetFileList, onCreateNewFile, onCreateNewDir, onUploadFileSaved } from "../../../app/handlers/fileManager.js";
 //helper function
 import { gitInit, gitStatus } from "../../../app/core/gitOperator2.js";
+import { projectList } from "../../../app/db/db.js";
 
 //file area of the property panel with real files and git, without stubs
 //(replaces the server side of the "file-area" tests of the removed Cypress E2E)
@@ -92,6 +93,20 @@ describe("file area with real files (integration)", function () {
     });
   });
   describe("upload", ()=>{
+    beforeEach(async ()=>{
+      //an upload into a project needs a listed project which can be edited
+      await fs.writeJson(path.join(testDirRoot, "prj.wheel.json"), { version: 2, name: "test_project", root: testDirRoot, state: "not-started", componentPath: {} });
+      projectList.unshift({ path: testDirRoot });
+    });
+    afterEach(()=>{
+      projectList.getAll().filter((row)=>{
+        return row.path === testDirRoot;
+      })
+        .forEach((row)=>{
+          projectList.remove(row.id);
+        });
+    });
+
     /**
      * create an uploaded file in a temporary place, as socketio-file-upload does
      * @param {string} orgName - original name of the file
@@ -112,7 +127,7 @@ describe("file area with real files (integration)", function () {
     });
     it("keeps the existing file and saves the upload with another name when the user chooses rename", async ()=>{
       await fs.outputFile(path.join(testDirRoot, "comp0", "input.dat"), "old");
-      const socket = { emit: sinon.stub(), on: sinon.stub(), off: sinon.stub() };
+      const socket = { connected: true, emit: sinon.stub(), on: sinon.stub(), once: sinon.stub(), off: sinon.stub() };
       //answer the conflict question as the client does
       socket.on.callsFake((event, handler)=>{
         handler({ uploadId: "upload-1", choice: "rename" });

@@ -3,6 +3,7 @@
  * Copyright (c) Research Institute for Information Technology(RIIT), Kyushu University. All rights reserved.
  * See License in the project root for the license information.
  */
+import { isStoppedTask } from "../mcp/stopWrites.js";
 import path from "path";
 import fs from "fs-extra";
 import { statusFilename } from "../db/db.js";
@@ -10,6 +11,7 @@ import { replacePathsep } from "./pathUtils.js";
 import { isSameRemoteHost } from "./componentHostOperations.js";
 import { writeComponentJson } from "./componentJsonIO.js";
 import { getLogger } from "../logSettings.js";
+import { within } from "../mcp/collab_core/runPlaces.js";
 import { eventEmitters } from "./global.js";
 
 const _internal = {
@@ -28,6 +30,7 @@ const _internal = {
  * @param {string} state - component's state string
  */
 async function setTaskState(task, state) {
+  if (isStoppedTask(task)) return;
   task.state = state;
   _internal.getLogger(task.projectRootDir).trace(`TaskStateList: ${task.ID}'s state is changed to ${state}`);
   await _internal.writeComponentJson(task.projectRootDir, task.workingDir, task, true);
@@ -85,7 +88,7 @@ function makeDownloadRecipe(projectRootDir, filename, remoteWorkingDir, workingD
   if (filename.slice(0, -1).includes("/")) {
     const dst = src.replace(reRemoteWorkingDir, workingDir);
     _internal.getLogger(projectRootDir).trace(`${filename} will be downloaded to ${dst}`);
-    return { src, dst };
+    return { src, dst: within(workingDir, dst, "replace", true) };
   }
   _internal.getLogger(projectRootDir).trace(`${filename} will be downloaded to component root directory`);
   return { src, dst: workingDir };

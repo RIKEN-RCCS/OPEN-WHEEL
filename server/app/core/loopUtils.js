@@ -104,7 +104,7 @@ async function keepLoopInstance(component, cwfDir) {
   }
   const step = component.step || 1;
   const deleteComponentInstance = component.currentIndex - (component.keep * step);
-  if (deleteComponentInstance >= 0) {
+  if ((deleteComponentInstance - (component.start ?? 0)) * step >= 0) {
     const target = path.resolve(cwfDir, _internal.getInstanceDirectoryName(component, deleteComponentInstance));
     return _internal.fs.remove(target);
   }

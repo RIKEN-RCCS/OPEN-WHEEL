@@ -16,6 +16,8 @@ import { remoteHost, jobManagerJsonFilename } from "../db/db.js";
 import { checkRunningJobs } from "./checkRunningJobs.js";
 import { registerJob, cancelJobStatusCheck } from "./jobManager.js";
 import { createSsh, removeSsh } from "./sshManager.js";
+import { useRunKey } from "../agent_relay/runKeys.js";
+import { agentRelayPageToOpen } from "../agent_relay/mount.js";
 import { removeTransferrers } from "./transferManager.js";
 import { stageOut } from "./transferrer.js";
 import { decideTaskState } from "./executerManager.js";
@@ -25,7 +27,7 @@ import { eventEmitters } from "./global.js";
 import { getChildren } from "./workflowUtil.js";
 import { readComponentJson, writeComponentJson } from "./componentJsonIO.js";
 import { getDateString } from "../lib/utility.js";
-import { getLogger } from "../logSettings.js";
+import { getLogger, notifyUser } from "../logSettings.js";
 import { updateAncestorsState, getStateFromChildren, getProjectStateFromRoot } from "./componentStateRule.js";
 
 export const _internal = {
@@ -36,6 +38,8 @@ export const _internal = {
   registerJob,
   cancelJobStatusCheck,
   createSsh,
+  agentRelayPageToOpen,
+  notifyUser,
   removeSsh,
   removeTransferrers,
   stageOut,
@@ -191,7 +195,8 @@ async function watchJobsOnHost(projectRootDir, remotehostID, tasks, clientID, en
   let connected = false;
   if (hostinfo) {
     try {
-      await _internal.createSsh(projectRootDir, hostinfo.name, hostinfo, clientID, false);
+      const ssh = await _internal.createSsh(projectRootDir, hostinfo.name, hostinfo, clientID, false);
+      await useRunKey(projectRootDir, hostinfo, ssh);
       connected = true;
     } catch (e) {
       logger.warn(`connecting to ${hostinfo.name} failed, the jobs on it can not be checked`, e);
@@ -244,6 +249,15 @@ export async function resumeHoldingJobs(projectRootDir, clientID) {
     }
     const { tasks } = await _internal.checkRunningJobs(projectRootDir);
     if (entry.canceled) {
+      return null;
+    }
+    //the key of the run was only in the memory of the previous server process. Without a login the jobs would
+    //be given up as unknown although they are still running: keep holding until the person can sign
+    const page = _internal.agentRelayPageToOpen(clientID);
+    if (page && tasks.some((task)=>{
+      return !_internal.remoteHost.get(task.remotehostID)?.keyFile;
+    })) {
+      _internal.notifyUser(projectRootDir, `WHEEL が再起動しました。計算 ${tasks.length} 件は、接続先に残っています。鍵のページ（${page}）を開いてつなぎ、この画面を開き直すと、続きを確認します`);
       return null;
     }
     entry.tasks = tasks;

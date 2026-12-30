@@ -3,6 +3,8 @@
  * Copyright (c) Research Institute for Information Technology(RIIT), Kyushu University. All rights reserved.
  * See License in the project root for the license information.
  */
+import * as remoteShell from "../mcp/collab_core/remoteShell.js";
+import { remoteTextProblem } from "../mcp/remoteTask.js";
 import fs from "fs-extra";
 import path from "path";
 import Ajv from "ajv";
@@ -48,6 +50,8 @@ export async function checkScript(projectRootDir, component) {
   if (typeof component.script !== "string") {
     return Promise.reject(new Error("script is not specified"));
   }
+  const problem = remoteTextProblem(component);
+  if (problem) return Promise.reject(new Error(problem));
   const componentDir = await _internal.getComponentDir(projectRootDir, component.ID, true);
   const filename = path.resolve(componentDir, component.script);
 
@@ -189,7 +193,7 @@ export async function checkSourceScript(projectRootDir, component) {
     return;
   }
   const ssh = _internal.getSsh(projectRootDir, id);
-  const rt = await ssh.exec(`test -f ${component.sourceScript}`, 0);
+  const rt = await ssh.exec(`test -f ${remoteShell.options(component.sourceScript, "The source script")}`, 0);
   if (rt !== 0) {
     return Promise.reject(new Error(`sourceScript '${component.sourceScript}' does not exist on ${component.host}`));
   }

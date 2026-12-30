@@ -1,3 +1,4 @@
+import * as remoteShell from "../mcp/collab_core/remoteShell.js";
 import { getSsh } from "./sshManager.js";
 import { remoteHost } from "../db/db.js";
 
@@ -17,7 +18,7 @@ const _internal = {
 export async function checkRemoteStoragePathWritePermission(projectRootDir, { host, storagePath }) {
   const remotehostID = _internal.remoteHost.getID("name", host);
   const ssh = _internal.getSsh(projectRootDir, remotehostID);
-  const rt = await ssh.exec(`test -w ${storagePath}`);
+  const rt = await ssh.exec(`test -w ${remoteShell.place(storagePath)}`);
   if (rt !== 0) {
     const err = new Error("bad permission");
     err.host = host;

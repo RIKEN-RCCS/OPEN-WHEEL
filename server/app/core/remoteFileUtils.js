@@ -3,6 +3,7 @@
  * Copyright (c) Research Institute for Information Technology(RIIT), Kyushu University. All rights reserved.
  * See License in the project root for the license information.
  */
+import * as remoteShell from "../mcp/collab_core/remoteShell.js";
 import path from "path";
 import { remoteHost } from "../db/db.js";
 import { getLogger } from "../logSettings.js";
@@ -35,7 +36,7 @@ async function execRemote(projectRootDir, host, cmd) {
  */
 export async function createNewRemoteFile(projectRootDir, filename, host) {
   getLogger(projectRootDir).debug(`create file ${filename} on ${host}`);
-  return execRemote(projectRootDir, host, `touch ${filename}`);
+  return execRemote(projectRootDir, host, `touch ${remoteShell.fileIn(filename)}`);
 }
 
 /**
@@ -47,7 +48,7 @@ export async function createNewRemoteFile(projectRootDir, filename, host) {
  */
 export async function createNewRemoteDir(projectRootDir, dirname, host) {
   getLogger(projectRootDir).debug(`create directory ${dirname} on ${host}`);
-  return execRemote(projectRootDir, host, `mkdir ${dirname}`);
+  return execRemote(projectRootDir, host, `mkdir ${remoteShell.fileIn(dirname)}`);
 }
 
 /**
@@ -59,7 +60,7 @@ export async function createNewRemoteDir(projectRootDir, dirname, host) {
  */
 export async function removeRemoteFileOrDirectory(projectRootDir, target, host) {
   getLogger(projectRootDir).debug(`remove ${target} on ${host}`);
-  return execRemote(projectRootDir, host, `rm -fr ${target}`);
+  return execRemote(projectRootDir, host, `rm -fr ${remoteShell.fileIn(target)}`);
 }
 
 /**
@@ -75,5 +76,5 @@ export async function renameRemoteFileOrDirectory(projectRootDir, parentDir, arg
   getLogger(projectRootDir).debug(`rename ${argOldName} to ${argNewName} in ${parentDir} on ${host}`);
   const oldName = path.join(parentDir, argOldName);
   const newName = path.join(parentDir, argNewName);
-  return execRemote(projectRootDir, host, `mv ${oldName} ${newName}`);
+  return execRemote(projectRootDir, host, `mv ${remoteShell.fileIn(oldName)} ${remoteShell.fileIn(newName)}`);
 }

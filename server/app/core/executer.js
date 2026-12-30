@@ -3,6 +3,7 @@
  * Copyright (c) Research Institute for Information Technology(RIIT), Kyushu University. All rights reserved.
  * See License in the project root for the license information.
  */
+import { isStoppedTask } from "../mcp/stopWrites.js";
 "use strict";
 import { remoteHost } from "../db/db.js";
 import { getRemoteRootWorkingDir, getRemoteWorkingDir } from "./dispatchUtils.js";
@@ -51,6 +52,7 @@ async function exec(task) {
     if (onRemote) {
       await stageIn(task);
     }
+    if (isStoppedTask(task)) return;
     await register(task);
     if (onRemote) {
       await stageOut(task);

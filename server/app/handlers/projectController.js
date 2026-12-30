@@ -3,6 +3,13 @@
  * Copyright (c) Research Institute for Information Technology(RIIT), Kyushu University. All rights reserved.
  * See License in the project root for the license information.
  */
+import { inTurn, resetInTurn } from "../mcp/inTurn.js";
+import { flushEditorSavesFirst } from "../mcp/personWork.js";
+import { rememberCaller, resetProject, setAside } from "../mcp/personWork.js";
+import { bumpRevision, getRevision, markSaved } from "../mcp/revision.js";
+import { endRun } from "../mcp/editable.js";
+import { requireGfarmAgent } from "../mcp/keyLogin.js";
+//the JWT passphrase is not kept
 import path from "path";
 import EventEmitter from "events";
 import axios from "axios";
@@ -12,6 +19,13 @@ import SBS from "simple-batch-system";
 import { getLogger, notifyUser } from "../logSettings.js";
 import { filesJsonFilename, remoteHost, componentJsonFilename, projectJsonFilename } from "../db/db.js";
 import { deliverFile } from "../core/deliverFile.js";
+import { within } from "../mcp/collab_core/runPlaces.js";
+import { noteRunStart } from "../mcp/runFiles.js";
+import { unsavedForAgent } from "../mcp/personWork.js";
+import { componentDirs } from "../mcp/places.js";
+import { finishUndo } from "../mcp/collab_core/fileUndo.js";
+import { getSio } from "../core/global.js";
+import { sourceInput } from "../mcp/sourceInput.js";
 import { gitAdd, gitCommit, gitResetHEAD, gitClean, gitPromise, getUnsavedFiles } from "../core/gitOperator2.js";
 import { getComponentDir } from "../core/componentJsonIO.js";
 import { getHosts } from "../core/componentHostOperations.js";
@@ -20,7 +34,8 @@ import { setComponentStateR } from "../core/componentState.js";
 import { checkRemoteStoragePathWritePermission } from "../core/checkRemoteStoragePathWritePermission.js";
 import { getProjectJson, getProjectState, setProjectState, updateProjectDescription, updateProjectROStatus } from "../core/projectJsonFileOperator.js";
 import { createSsh, removeSsh, askPassword } from "../core/sshManager.js";
-import { setJWTServerPassphrase, removeAllJWTServerPassphrase } from "../core/jwtServerPassphraseManager.js";
+import { useRunKey } from "../agent_relay/runKeys.js";
+import { removeAllJWTServerPassphrase } from "../core/jwtServerPassphraseManager.js";
 import { runProject, cleanProject, stopProject, releaseRuntimeResources } from "../core/projectController.js";
 import { resumeHoldingJobs } from "../core/holdingJobs.js";
 import { runDeferredCleanups, getDeferredCleanupRemotehostIDs } from "../core/transferrer.js";
@@ -35,6 +50,7 @@ import { flushPendingSaves } from "./rapid.js";
 import { writeJsonWrapper } from "../lib/utility.js";
 import { checkJWTAgent, startJWTAgent } from "../core/gfarmOperator.js";
 import allowedOperations from "../../../common/allowedOperations.js";
+import { preparations } from "../mcp/collab_core/waitForRun.js";
 
 const _internal = {
   projectOperationQueues: new Map(),
@@ -95,7 +111,7 @@ async function unlockIfFinished(projectRootDir) {
 }
 async function askUnsavedFiles(clientID, projectRootDir, targetDir) {
   const logger = getLogger(projectRootDir);
-  const unsavedFiles = await getUnsavedFiles(projectRootDir, targetDir);
+  const unsavedFiles = unsavedForAgent(clientID, projectRootDir) ?? await getUnsavedFiles(projectRootDir, targetDir);
   const filterdUnsavedFiles = unsavedFiles.filter((e)=>{
     const baseName = path.basename(e.name);
     return !(baseName === componentJsonFilename || baseName === projectJsonFilename);
@@ -103,8 +119,14 @@ async function askUnsavedFiles(clientID, projectRootDir, targetDir) {
   if (filterdUnsavedFiles.length === 0) {
     return;
   }
-  const [mode] = await emitWithPromise(emitAll.bind(null, clientID), "unsavedFiles", filterdUnsavedFiles);
-  if (mode === "cancel") {
+  const reply = await emitWithPromise(emitAll.bind(null, clientID), "unsavedFiles", filterdUnsavedFiles);
+  const mode = Array.isArray(reply) ? reply[0] : reply;
+  if (mode === "commit") {
+    const { commitSelection } = await import("../mcp/fileManagerEdit.js");
+    if (!await commitSelection(projectRootDir, filterdUnsavedFiles)) throw new Error("canceled by user");
+    return askUnsavedFiles(clientID, projectRootDir, targetDir);
+  }
+  if (mode !== "discard" && mode !== "update") {
     throw (new Error("canceled by user"));
   } else if (mode === "discard") {
     logger.info("discard unsaved files");
@@ -112,6 +134,8 @@ async function askUnsavedFiles(clientID, projectRootDir, targetDir) {
       return unsaved.name;
     }));
   } else if (mode === "update") {
+    const { waitForFileEdits } = await import("../mcp/fileManagerEdit.js");
+    await waitForFileEdits(projectRootDir);
     return askUnsavedFiles(clientID, projectRootDir, targetDir);
   }
 }
@@ -149,7 +173,10 @@ async function askUploadSourceFile(clientID, ID, name, description) {
  */
 async function getSourceFilename(projectRootDir, component, clientID) {
   if (component.uploadOnDemand) {
-    return askUploadSourceFile(clientID, component.ID, component.name, component.description);
+    if (clientID.startsWith("mcp:")) return askUploadSourceFile(clientID, component.ID, component.name, component.description);
+    const socket = getSio()?.sockets.sockets.get(clientID);
+    if (!socket) throw Error("Upload client disconnected");
+    return sourceInput.ask(socket, projectRootDir, component);
   }
   const filelist = await getSourceCandidates(projectRootDir, component.ID);
   getLogger(projectRootDir).trace("sourceFile: candidates=", filelist);
@@ -181,9 +208,13 @@ async function makeOIDCAuth(clientID, remotehostID) {
   });
 }
 
+import { descriptionVersion } from "../mcp/homeEdits.js";
 export async function onGetProjectJson(projectRootDir, ack) {
+  let snapshot;
   try {
+    const metadata = descriptionVersion(projectRootDir);
     const projectJson = await getProjectJson(projectRootDir);
+    snapshot = { ...metadata, description: projectJson.description };
     emitAll(projectRootDir, "projectJson", projectJson);
     const resultDir = await getTempd(projectRootDir, "viewer");
     const filename = path.resolve(resultDir, filesJsonFilename);
@@ -194,18 +225,30 @@ export async function onGetProjectJson(projectRootDir, ack) {
     getLogger(projectRootDir).warn("getProjectJson failed", e);
     return ack(false);
   }
-  return ack(true);
+  return ack(true, snapshot);
 }
 export async function onGetWorkflow(clientID, projectRootDir, componentID, ack) {
   const requestedComponentDir = await getComponentDir(projectRootDir, componentID);
   return _internal.sendWorkflow(ack, projectRootDir, requestedComponentDir, clientID);
 }
-export async function onUpdateProjectDescription(projectRootDir, description, ack) {
-  await updateProjectDescription(projectRootDir, description);
-  onGetProjectJson(projectRootDir, ack);
+import { editFromHome } from "../mcp/homeEdits.js";
+export async function onUpdateProjectDescription(projectRootDir, description, snapshot, ack) {
+  if (typeof snapshot === "function") {
+    ack = snapshot;
+    snapshot = undefined;
+  }
+  try {
+    await editFromHome(projectRootDir, undefined, "updateProjectDescription",
+      ()=>{ return updateProjectDescription(projectRootDir, description); }, snapshot);
+  } catch {
+    return ack(false);
+  }
+  return onGetProjectJson(projectRootDir, ack);
 }
 export async function onUpdateProjectROStatus(projectRootDir, isRO, ack) {
-  await updateProjectROStatus(projectRootDir, isRO);
+  await inTurn(projectRootDir, ()=>{
+    return updateProjectROStatus(projectRootDir, isRO);
+  });
   onGetProjectJson(projectRootDir, ack);
 }
 
@@ -217,9 +260,12 @@ export async function onUpdateProjectROStatus(projectRootDir, isRO, ack) {
  * @param {string} commitMessage - git commit message for this run's starting checkpoint
  * @returns {Promise<boolean>} - true if validation succeeded and it is safe to proceed
  */
+import { markStarting, publishPreparing } from "../mcp/editable.js";
+
 async function runValidationPhase(projectRootDir, ack, commitMessage) {
   try {
     await stopProjectEdits(projectRootDir);
+    await componentDirs(projectRootDir);
     const report = await validateComponents(projectRootDir);
     const nonIgnoreableErrors = report.filter((entry)=>{
       return entry.errors.some((e)=>{
@@ -232,6 +278,8 @@ async function runValidationPhase(projectRootDir, ack, commitMessage) {
       return false;
     }
     await gitCommit(projectRootDir, commitMessage);
+    markStarting(projectRootDir);
+    await noteRunStart(projectRootDir);
     return true;
   } catch (err) {
     notifyUser(projectRootDir, "fatal error occurred while validation phase:", err);
@@ -255,7 +303,9 @@ async function runDispatcher(clientID, projectRootDir, ack) {
   const logger = getLogger(projectRootDir);
   //interactive phase
   try {
-    await updateProjectState(projectRootDir, "preparing");
+    await publishPreparing(projectRootDir, ()=>{
+      return updateProjectState(projectRootDir, "preparing");
+    });
 
     //resolve source files
     const sourceComponents = await getSourceComponents(projectRootDir);
@@ -275,7 +325,8 @@ async function runDispatcher(clientID, projectRootDir, ack) {
       await Promise.all(
         outputFilenames.map((outputFile)=>{
           if (filename !== outputFile) {
-            return deliverFile(path.resolve(projectRootDir, componentDir, filename), path.resolve(projectRootDir, componentDir, outputFile));
+            const sourceDir = path.resolve(projectRootDir, componentDir);
+            return deliverFile(within(sourceDir, path.resolve(sourceDir, filename), "read"), within(sourceDir, path.resolve(sourceDir, outputFile), "replace"));
           }
           return Promise.resolve(true);
         })
@@ -295,7 +346,8 @@ async function runDispatcher(clientID, projectRootDir, ack) {
         throw new Error(`aws type remotehost is no longer supported ${hostinfo.name}`);
       }
       getLogger(projectRootDir).debug(`make ssh connection to ${hostinfo.name}`);
-      await createSsh(projectRootDir, hostinfo.name, hostinfo, clientID, host.isStorage);
+      const ssh = await createSsh(projectRootDir, hostinfo.name, hostinfo, clientID, host.isStorage);
+      await useRunKey(projectRootDir, hostinfo, ssh);
       if (hostinfo.useWebAPI) {
         getLogger(projectRootDir).debug(`start OIDC authorization for ${hostinfo.name}`);
         await makeOIDCAuth(clientID, id);
@@ -304,6 +356,7 @@ async function runDispatcher(clientID, projectRootDir, ack) {
         if (await checkJWTAgent(projectRootDir, hostinfo.id)) {
           getLogger(projectRootDir).debug(`jwt-agent is already running on ${hostinfo.name}`);
         } else {
+          requireGfarmAgent(hostinfo);
           getLogger(projectRootDir).debug(`get jwt-server passphrase for ${hostinfo.name}`);
           const phGfarm = await askPassword(clientID, hostinfo.name, "passphrase", hostinfo.JWTServerURL);
           getLogger(projectRootDir).debug(`start jwt-agent on ${hostinfo.name}`);
@@ -314,8 +367,6 @@ async function runDispatcher(clientID, projectRootDir, ack) {
             err.hostinfo = hostinfo;
             throw err;
           }
-          getLogger(projectRootDir).debug(`store jwt-server's passphrase ${hostinfo.name}`);
-          setJWTServerPassphrase(projectRootDir, hostinfo.id, phGfarm);
         }
       }
       if (!checkWritePermissions.has(projectRootDir)) {
@@ -331,6 +382,7 @@ async function runDispatcher(clientID, projectRootDir, ack) {
       }
     }
   } catch (err) {
+    preparations.fail(ack, err);
     await updateProjectState(projectRootDir, "not-started");
     if (err.reason === "CANCELED") {
       getLogger(projectRootDir).debug(err.message);
@@ -449,7 +501,9 @@ async function onRunProject(clientID, projectRootDir, ack) {
   //running project). validation above already completed and acked on failure; on
   //success this function returns immediately so projectOperator can ack(true) without
   //waiting for the whole project to finish.
-  runDispatcher(clientID, projectRootDir, ack);
+  runDispatcher(clientID, projectRootDir, ack).finally(()=>{
+    return endRun(projectRootDir);
+  });
   return true;
 }
 _internal.onRunProject = onRunProject;
@@ -468,7 +522,9 @@ async function onContinueProject(clientID, projectRootDir, ack) {
     return false;
   }
   //see onRunProject for why runDispatcher is intentionally not awaited here
-  runDispatcher(clientID, projectRootDir, ack);
+  runDispatcher(clientID, projectRootDir, ack).finally(()=>{
+    return endRun(projectRootDir);
+  });
   return true;
 }
 _internal.onContinueProject = onContinueProject;
@@ -496,6 +552,7 @@ _internal.onStopProject = onStopProject;
 export async function onCleanComponent(clientID, projectRootDir, targetComponentID) {
   const componentDir = await getComponentDir(projectRootDir, targetComponentID);
   try {
+    await flushEditorSavesFirst(projectRootDir);
     await askUnsavedFiles(clientID, projectRootDir, componentDir);
   } catch (err) {
     if (err.message === "canceled by user") {
@@ -504,6 +561,23 @@ export async function onCleanComponent(clientID, projectRootDir, targetComponent
     throw err;
   }
 
+  try {
+    await resetInTurn(projectRootDir, ()=>{
+      return resetComponent(projectRootDir, targetComponentID);
+    });
+  } catch (err) {
+    notifyUser(projectRootDir, "clean component failed", err);
+    return;
+  }
+  await Promise.all([
+    _internal.sendWorkflow(null, projectRootDir),
+    _internal.sendTaskStateList(projectRootDir),
+    _internal.sendComponentTree(projectRootDir)
+  ]);
+}
+
+async function resetComponent(projectRootDir, targetComponentID) {
+  const componentDir = await getComponentDir(projectRootDir, targetComponentID);
   //Detect if the component was renamed since the last commit.
   //If so, restore the original directory from HEAD instead of running cleanProject,
   //which would fail because git checkout HEAD cannot find the renamed path.
@@ -538,12 +612,7 @@ export async function onCleanComponent(clientID, projectRootDir, targetComponent
     }
     await gitClean(projectRootDir, componentDir);
   }
-
-  await Promise.all([
-    _internal.sendWorkflow(null, projectRootDir),
-    _internal.sendTaskStateList(projectRootDir),
-    _internal.sendComponentTree(projectRootDir)
-  ]);
+  bumpRevision(projectRootDir, "cleanComponent", { ID: targetComponentID });
 }
 
 /**
@@ -599,6 +668,7 @@ async function onCleanProject(clientID, projectRootDir) {
   } finally {
     startProjectEdits(projectRootDir);
   }
+  return true;
 }
 _internal.onCleanProject = onCleanProject;
 
@@ -611,11 +681,14 @@ async function onRevertProject(clientID, projectRootDir) {
     }
     throw err;
   }
-  await Promise.all([
-    _internal.gitResetHEAD(projectRootDir),
-    removeTempd(projectRootDir, "viewer"),
-    removeTempd(projectRootDir, "download")
-  ]);
+  await inTurn(projectRootDir, ()=>{
+    return Promise.all([
+      _internal.gitResetHEAD(projectRootDir),
+      removeTempd(projectRootDir, "viewer"),
+      removeTempd(projectRootDir, "download")
+    ]);
+  });
+  return true;
 }
 _internal.onRevertProject = onRevertProject;
 
@@ -642,18 +715,27 @@ async function onSaveProject(projectRootDir, ack) {
   await writeJsonWrapper(filename, projectJson);
   await gitAdd(projectRootDir, filename);
   await setComponentStateR(projectRootDir, projectRootDir, "not-started", false, []);
+  const saved = getRevision(projectRootDir);
   await gitCommit(projectRootDir);
+  markSaved(projectRootDir, saved);
 }
 _internal.onSaveProject = onSaveProject;
 
+import { isStarting } from "../mcp/editable.js";
+
 async function projectOperator({ clientID, projectRootDir, ack, operation }) {
+  if (isStarting(projectRootDir)) return ack(false);
   const projectState = await getProjectState(projectRootDir);
   //ignore disallowd operation for this state
   if (!allowedOperations[projectState].includes(operation)) {
+    if (operation === "runProject") return ack(false);
     getLogger(projectRootDir).debug(`${operation} is not allowed at ${projectState} state`);
     return false;
   }
   try {
+    if (operation !== "stopProject") await finishUndo(projectRootDir);
+    preparations.begin(_internal.projectOperationQueues.get(projectRootDir), ack);
+
     switch (operation) {
       case "runProject": {
         //onRunProject/onContinueProject await validation (fast) themselves and
@@ -672,16 +754,23 @@ async function projectOperator({ clientID, projectRootDir, ack, operation }) {
         await _internal.onStopProject(projectRootDir, ack);
         break;
       case "cleanProject":
-        await _internal.onCleanProject(clientID, projectRootDir, ack);
+        await resetProject({ clientID, projectRootDir, ack, operation }, ()=>{
+          return _internal.onCleanProject(clientID, projectRootDir, ack);
+        });
         break;
       case "revertProject":
-        await _internal.onRevertProject(clientID, projectRootDir, ack);
+        await resetProject({ clientID, projectRootDir, ack, operation }, ()=>{
+          return _internal.onRevertProject(clientID, projectRootDir, ack);
+        });
         break;
       case "saveProject":
-        await _internal.onSaveProject(projectRootDir, ack);
+        await inTurn(projectRootDir, ()=>{
+          return _internal.onSaveProject(projectRootDir, ack);
+        });
         break;
     }
   } catch (e) {
+    if (["PERSON_CHANGES", "RUN_IN_PROGRESS", "EDIT_IN_PROGRESS", "REVISION_CONFLICT", "PROJECT_MOVED"].includes(e.code)) return ack(e);
     notifyUser(projectRootDir, `${operation} failed`, e);
     ack(e);
   } finally {
@@ -702,7 +791,7 @@ function getProjectOperationQueue(projectRootDir) {
     const tmp = new SBS({
       name: "projectOperator",
       exec: projectOperator,
-      submitHook: async (queue, { operation })=>{
+      submitHook: async (queue, { operation, clientID })=>{
         const last = queue.getLastEntry();
         if (last !== null && last.args.operation === operation) {
           getLogger(projectRootDir).debug("duplicated operation is ignored", operation);
@@ -710,7 +799,12 @@ function getProjectOperationQueue(projectRootDir) {
         }
         //flush operation queue if cleanProject is called
         if (operation === "cleanProject") {
-          queue.clear();
+          const putBack = setAside(clientID, queue);
+          while (queue.size() > 0) {
+            const [job] = queue.dequeue();
+            job.args.ack?.(false);
+          }
+          putBack();
         }
         return true;
       }
@@ -720,7 +814,9 @@ function getProjectOperationQueue(projectRootDir) {
   return _internal.projectOperationQueues.get(projectRootDir);
 }
 export async function onProjectOperation(clientID, projectRootDir, operation, ack) {
+  if (isStarting(projectRootDir)) return ack(false);
   const queue = getProjectOperationQueue(projectRootDir);
+  rememberCaller(ack);
   const rt = await queue.qsub({ operation, clientID, projectRootDir, ack });
   return rt;
 }

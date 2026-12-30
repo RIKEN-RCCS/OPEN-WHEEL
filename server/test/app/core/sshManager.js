@@ -12,13 +12,12 @@ import {
   addSsh,
   getSsh,
   getSshHostinfo,
-  getSshPW,
-  getSshPH,
   removeSsh,
   askPassword,
   createSsh,
   _internal
 } from "../../../app/core/sshManager.js";
+import * as sshManager from "../../../app/core/sshManager.js";
 describe("#hasEntry", ()=>{
   let dbMock;
 
@@ -72,15 +71,13 @@ describe("#addSsh", ()=>{
     const projectRootDir = "/dummy/path";
     const hostinfo = { id: "host-123" };
     const ssh = { connect: ()=>{} };
-    const pw = "dummyPw";
-    const ph = "dummyPh";
     const isStorage = false;
 
-    addSsh(projectRootDir, hostinfo, ssh, pw, ph, isStorage);
+    addSsh(projectRootDir, hostinfo, ssh, isStorage);
 
     expect(dbMock.has(projectRootDir)).to.be.true;
     const projectMap = dbMock.get(projectRootDir);
-    expect(projectMap.get("host-123")).to.deep.equal({ ssh, hostinfo, pw, ph, isStorage });
+    expect(projectMap.get("host-123")).to.deep.equal({ ssh, hostinfo, isStorage });
   });
 
   it("should reuse existing Map when the projectRootDir already exists in db", ()=>{
@@ -90,13 +87,11 @@ describe("#addSsh", ()=>{
 
     const hostinfo = { id: "host-999" };
     const ssh = { connect: ()=>{} };
-    const pw = "secretPw";
-    const ph = "secretPh";
     const isStorage = true;
 
-    addSsh(projectRootDir, hostinfo, ssh, pw, ph, isStorage);
+    addSsh(projectRootDir, hostinfo, ssh, isStorage);
 
-    expect(dbMock.get(projectRootDir).get("host-999")).to.deep.equal({ ssh, hostinfo, pw, ph, isStorage });
+    expect(dbMock.get(projectRootDir).get("host-999")).to.deep.equal({ ssh, hostinfo, isStorage });
   });
 });
 
@@ -181,96 +176,9 @@ describe("#getSshHostinfo", ()=>{
   });
 });
 
-describe("#getSshPW", ()=>{
-  let hasEntryStub;
-  let dbMock;
-
-  beforeEach(()=>{
-    hasEntryStub = sinon.stub(_internal, "hasEntry");
-    dbMock = new Map();
-    sinon.stub(_internal, "db").value(dbMock);
-  });
-  afterEach(()=>{
-    sinon.restore();
-  });
-
-  it("should throw an error if hostinfo is not registered for the project", ()=>{
-    hasEntryStub.returns(false);
-
-    expect(()=>{
-      getSshPW("/path/to/project", "hostID");
-    }).to.throw("hostinfo is not registerd for the project")
-      .and.to.have.property("projectRootDir", "/path/to/project");
-
-    expect(hasEntryStub.calledOnceWithExactly("/path/to/project", "hostID")).to.be.true;
-  });
-
-  it("should return the password (string) if hasEntry is true", ()=>{
-    hasEntryStub.returns(true);
-    dbMock.set("/path/to/project", new Map([
-      ["hostID", { pw: "mySecretPassword" }]
-    ]));
-
-    const result = getSshPW("/path/to/project", "hostID");
-    expect(result).to.equal("mySecretPassword");
-  });
-
-  it("should return the password (function) if pw is defined as a function", ()=>{
-    hasEntryStub.returns(true);
-    //eslint-disable-next-line @stylistic/max-statements-per-line
-    const pwFunc = ()=>{ return "secretFromFunction"; };
-    dbMock.set("/path/to/project", new Map([
-      ["hostID", { pw: pwFunc }]
-    ]));
-
-    const result = getSshPW("/path/to/project", "hostID");
-    expect(result).to.be.a("function");
-    expect(result()).to.equal("secretFromFunction");
-  });
-});
-
-describe("#getSshPH", ()=>{
-  let hasEntryStub;
-  let dbStub;
-
-  beforeEach(()=>{
-    hasEntryStub = sinon.stub(_internal, "hasEntry");
-    dbStub = new Map();
-    sinon.stub(_internal, "db").value(dbStub);
-  });
-
-  afterEach(()=>{
-    sinon.restore();
-  });
-
-  it("should throw an error if hostinfo is not registered for the project", ()=>{
-    const projectRootDir = "/dummy/project";
-    const hostID = "unregisteredHost";
-    hasEntryStub.returns(false);
-
-    try {
-      getSshPH(projectRootDir, hostID);
-      expect.fail("Expected getSshPH to throw an error, but it did not");
-    } catch (err) {
-      expect(err).to.be.instanceOf(Error);
-      expect(err.message).to.equal("hostinfo is not registerd for the project");
-      expect(err.projectRootDir).to.equal(projectRootDir);
-      expect(err.id).to.equal(hostID);
-    }
-    expect(hasEntryStub.calledOnceWithExactly(projectRootDir, hostID)).to.be.true;
-  });
-
-  it("should return the passphrase if hostinfo is registered for the project", ()=>{
-    const projectRootDir = "/dummy/project";
-    const hostID = "registeredHost";
-    hasEntryStub.returns(true);
-    const hostMap = new Map();
-    hostMap.set(hostID, { ph: "mySecretPassphrase" });
-    dbStub.set(projectRootDir, hostMap);
-
-    const result = getSshPH(projectRootDir, hostID);
-    expect(result).to.equal("mySecretPassphrase");
-    expect(hasEntryStub.calledOnceWithExactly(projectRootDir, hostID)).to.be.true;
+describe("SSH password and passphrase", ()=>{
+  it("should have no function to read a kept password or passphrase", ()=>{
+    expect(sshManager).to.not.have.any.keys("getSshPW", "getSshPH");
   });
 });
 
@@ -378,7 +286,7 @@ describe("#askPassword", ()=>{
       callback("secretPW");
     });
 
-    const result = await askPassword("dummyClientID", "Please enter your password");
+    const result = await askPassword("dummyClientID", "gfarm", "passphrase", "https://jwt.example.invalid");
     expect(result).to.equal("secretPW");
     expect(emitAllStub.calledOnce).to.be.true;
   });
@@ -389,7 +297,7 @@ describe("#askPassword", ()=>{
     });
 
     try {
-      await askPassword("dummyClientID", "Please enter your password");
+      await askPassword("dummyClientID", "gfarm", "passphrase", "https://jwt.example.invalid");
       expect.fail("Expected askPassword to reject, but it resolved");
     } catch (err) {
       expect(err).to.be.an("error");
@@ -398,18 +306,30 @@ describe("#askPassword", ()=>{
     }
     expect(emitAllStub.calledOnce).to.be.true;
   });
+
+  it("should reject without asking the client when no JWT server is given", async ()=>{
+    for (const mode of ["password", "passphrase"]) {
+      for (const url of [undefined, null, ""]) {
+        const err = await askPassword("dummyClientID", "host", mode, url).then(()=>{
+          return null;
+        }, (e)=>{
+          return e;
+        });
+        expect(err).to.be.an("error");
+      }
+    }
+    expect(emitAllStub.notCalled).to.be.true;
+  });
 });
 
 describe("#createSsh", ()=>{
   let hasEntryStub;
-  let getSshStub;
   let addSshStub;
   let askPasswordStub;
   let SshClientWrapperStub;
   let canConnectStub;
   beforeEach(()=>{
     hasEntryStub = sinon.stub(_internal, "hasEntry");
-    getSshStub = sinon.stub(_internal, "getSsh");
     addSshStub = sinon.stub(_internal, "addSsh");
     askPasswordStub = sinon.stub(_internal, "askPassword");
     canConnectStub = sinon.stub();
@@ -425,84 +345,69 @@ describe("#createSsh", ()=>{
     sinon.restore();
   });
 
-  it("should return an existing ssh instance if hasEntry is true", async ()=>{
-    hasEntryStub.returns(true);
+  it("should return an existing ssh instance if the project has one", async ()=>{
     const dummySshInstance = { dummy: "sshInstance" };
-    getSshStub.returns(dummySshInstance);
-
     const projectRootDir = "/test/project";
     const hostinfo = { id: "host-abc" };
-    const clientID = "clientXYZ";
-    const remoteHostName = "remoteHostTest";
+    sinon.stub(_internal, "db").value(new Map([[projectRootDir, new Map([[hostinfo.id, { ssh: dummySshInstance, hostinfo }]])]]));
 
-    const result = await createSsh(projectRootDir, remoteHostName, hostinfo, clientID, false);
+    const result = await createSsh(projectRootDir, "remoteHostTest", hostinfo, "clientXYZ", false);
 
-    expect(hasEntryStub.calledOnceWithExactly(projectRootDir, "host-abc")).to.be.true;
-    expect(getSshStub.calledOnceWithExactly(projectRootDir, "host-abc")).to.be.true;
-    expect(result).to.deep.equal(dummySshInstance);
+    expect(result).to.equal(dummySshInstance);
     expect(SshClientWrapperStub.notCalled).to.be.true;
     expect(addSshStub.notCalled).to.be.true;
   });
 
-  it("should handle string password and skip askPassword", async ()=>{
+  it("should refuse a password or passphrase in the host setting without connecting", async ()=>{
     hasEntryStub.returns(false);
-    const projectRootDir = "/test/project";
-    const remoteHostName = "testHost";
-    const hostinfo = {
-      id: "host-xyz",
-      password: "mySecretPassword"
-    };
-    const clientID = "cid-0001";
-    canConnectStub.resolves(true);
 
-    const sshInstance = await createSsh(projectRootDir, remoteHostName, hostinfo, clientID, false);
-
-    expect(hasEntryStub.calledWithExactly(projectRootDir, "host-xyz")).to.be.true;
+    for (const field of ["password", "passphrase"]) {
+      const hostinfo = { id: "host-xyz", name: "testHost", [field]: "mySecret" };
+      const err = await createSsh("/test/project", "testHost", hostinfo, "cid-0001", false)
+        .then(()=>{
+          return null;
+        }, (e)=>{
+          return e;
+        });
+      expect(err).to.be.an("error");
+      expect(err.message).to.include("testHost");
+      expect(err.message).to.not.include("mySecret");
+    }
     expect(askPasswordStub.notCalled).to.be.true;
-    expect(SshClientWrapperStub.calledOnce).to.be.true;
-    expect(canConnectStub.calledOnce).to.be.true;
-    expect(addSshStub.calledOnce).to.be.true;
-    expect(sshInstance).to.be.ok;
+    expect(SshClientWrapperStub.notCalled).to.be.true;
+    expect(addSshStub.notCalled).to.be.true;
   });
 
-  it("should set hostinfo.password as an async function that calls askPassword if not a string", async ()=>{
+  it("should give ssh callbacks that refuse at once instead of asking for a password or passphrase", async ()=>{
     hasEntryStub.returns(false);
-    const projectRootDir = "/test/project";
-    const remoteHostName = "sampleHost";
-    const hostinfo = {
-      id: "host-pswdFunc"
-    };
-    const clientID = "client-pswdTest";
     canConnectStub.resolves(true);
-    askPasswordStub.resolves("p@ssw0rd!");
 
-    const result = await createSsh(projectRootDir, remoteHostName, hostinfo, clientID, false);
+    await createSsh("/test/project", "sampleHost", { id: "host-pswdFunc", name: "sampleHost" }, "client-pswdTest", false);
 
-    expect(typeof hostinfo.password).to.equal("function");
+    const settings = SshClientWrapperStub.firstCall.args[0];
+    expect(()=>{
+      settings.password();
+    }).to.throw("did not accept an SSH key");
+    expect(()=>{
+      settings.passphrase();
+    }).to.throw("protected by a passphrase");
+    expect(askPasswordStub.notCalled).to.be.true;
     expect(addSshStub.calledOnce).to.be.true;
-    expect(askPasswordStub.callCount).to.satisfy((count)=>{
-      return count === 0 || count === 1;
-    });
-    expect(result).to.be.ok;
   });
 
-  it("should set passphrase async function and call askPassword if needed", async ()=>{
+  it("should tell the user what to do when the host accepts no key", async ()=>{
     hasEntryStub.returns(false);
-    canConnectStub.resolves(true);
-    askPasswordStub.resolves("passphraseTest");
+    canConnectStub.rejects(new Error("Permission denied"));
 
-    const projectRootDir = "/test/project";
-    const remoteHostName = "sampleHost2";
-    const hostinfo = {
-      id: "host-pp",
-      password: "alreadyStringPassword"
-    };
-    const clientID = "client-pp";
-
-    await createSsh(projectRootDir, remoteHostName, hostinfo, clientID, false);
-
-    expect(typeof hostinfo.passphrase).to.equal("function");
-    expect(addSshStub.calledOnce).to.be.true;
+    const err = await createSsh("/test/project", "sampleHost", { id: "host-denied", name: "sampleHost" }, "cid", false)
+      .then(()=>{
+        return null;
+      }, (e)=>{
+        return e;
+      });
+    expect(err).to.be.an("error");
+    expect(err.message).to.include("\"sampleHost\" did not accept an SSH key").and.to.include("ssh-add");
+    expect(addSshStub.notCalled).to.be.true;
   });
 
   it("should set ControlPersist if renewInterval is provided", async ()=>{
@@ -583,7 +488,13 @@ describe("#createSsh", ()=>{
     addSshStub.resetHistory();
     canConnectStub.resolves(false);
     const hostinfoFalse = { id: "falseCase" };
-    await createSsh("/testFalse", "falseHost", hostinfoFalse, "cidFalse", false);
+    const err = await createSsh("/testFalse", "falseHost", hostinfoFalse, "cidFalse", false)
+      .then(()=>{
+        return null;
+      }, (e)=>{
+        return e;
+      });
+    expect(err).to.be.an("error");
     expect(addSshStub.notCalled).to.be.true;
   });
 

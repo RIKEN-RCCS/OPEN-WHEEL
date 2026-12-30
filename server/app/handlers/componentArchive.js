@@ -3,6 +3,8 @@
  * Copyright (c) Research Institute for Information Technology(RIIT), Kyushu University. All rights reserved.
  * See License in the project root for the license information.
  */
+import { editInTurn } from "../mcp/inTurn.js";
+import { bumpRevision } from "../mcp/revision.js";
 "use strict";
 import { notifyUser } from "../logSettings.js";
 import { exportComponent } from "../core/exportComponent.js";
@@ -35,7 +37,11 @@ async function onExportComponent(projectRootDir, componentID, cb) {
  */
 async function onImportComponent(archiveFile, projectRootDir, targetParentID, pos, cb) {
   try {
-    const newComponentID = await importComponent(projectRootDir, archiveFile, targetParentID, pos);
+    const newComponentID = await editInTurn(projectRootDir, async ()=>{
+      const ID = await importComponent(projectRootDir, archiveFile, targetParentID, pos);
+      bumpRevision(projectRootDir, "importComponent", { ID });
+      return ID;
+    });
     if (typeof cb === "function") {
       cb(newComponentID);
     }

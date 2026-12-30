@@ -3,6 +3,13 @@
  * Copyright (c) Research Institute for Information Technology(RIIT), Kyushu University. All rights reserved.
  * See License in the project root for the license information.
  */
+import * as remoteShell from "../mcp/collab_core/remoteShell.js";
+import { isStoppedTask } from "../mcp/stopWrites.js";
+import { neverSent, submitFailure } from "../mcp/submission.js";
+import { observeTask } from "../mcp/collab_core/componentLog.js";
+import { recordConditionIssue } from "../mcp/collab_core/componentLog.js";
+import { spawnJob } from "../mcp/collab_core/localJob.js";
+import { jobEnvironment } from "../mcp/collab_core/jobEnvironment.js";
 import path from "path";
 import childProcess from "child_process";
 import axios from "axios";
@@ -79,7 +86,7 @@ function source(task) {
   if (typeof task.sourceScript === "undefined" || task.sourceScript === null || task.sourceScript.length === 0) {
     return "";
   }
-  return `&& source ${task.sourceScript}`;
+  return `&& source ${remoteShell.options(task.sourceScript, "The source script")}`;
 }
 
 /**
@@ -91,10 +98,7 @@ function makeEnv(task) {
   if (typeof task.env === "undefined" || Object.keys(task.env).length === 0) {
     return "";
   }
-  return Object.entries(task.env)
-    .reduce((a, [k, v])=>{
-      return `${a} ${k}=${v}`;
-    }, "env");
+  return remoteShell.environment(task.env);
 }
 
 /**
@@ -117,7 +121,7 @@ function makeQueueOpt(task, JS, queues) {
   }
 
   //queue can be empty string "", we do not use queue opt in such case
-  return queue.length === 0 ? "" : ` ${JS.queueOpt}${queue}`;
+  return queue.length === 0 ? "" : ` ${JS.queueOpt}${remoteShell.word(queue, "The queue")}`;
 }
 
 /**
@@ -130,10 +134,13 @@ function makeStepOpt(task) {
     return "";
   }
   const stepjob = "--step --sparam";
+  const inQuotes = (text)=>{
+    return remoteShell.inQuotes(text, "The dependency");
+  };
   const jobName = `jnam=${task.parentName}`;
   const stepNum = `sn=${task.stepnum}`;
   const dependencyForm = `${task.dependencyForm}`;
-  return task.useDependency ? `${stepjob} "${jobName},${stepNum},${dependencyForm}"` : `${stepjob} "${jobName},${stepNum}"`;
+  return task.useDependency ? `${stepjob} ${inQuotes(`${jobName},${stepNum},${dependencyForm}`)}` : `${stepjob} ${inQuotes(`${jobName},${stepNum}`)}`;
 }
 
 /**
@@ -148,7 +155,7 @@ function makeBulkOpt(task) {
   const bulkjob = "--bulk --sparam";
   const startBulkNumber = task.startBulkNumber;
   const endBulkNumber = task.endBulkNumber;
-  return `${bulkjob} "${startBulkNumber}-${endBulkNumber}"`;
+  return `${bulkjob} ${remoteShell.inQuotes(`${startBulkNumber}-${endBulkNumber}`, "The bulk numbers")}`;
 }
 
 /**
@@ -165,7 +172,8 @@ async function decideFinishState(task) {
     env.WHEEL_TASK_RT = effectiveRt;
     env.wheelTaskRT = effectiveRt;
     rt = await _internal.evalCondition(task.projectRootDir, task.condition, task.workingDir, env);
-  } catch {
+  } catch (error) {
+    recordConditionIssue(task.projectRootDir, task.ID, error, "manualFinishCondition");
     loggerWrapper.logInfo(task.projectRootDir, task.workingDir, "manualFinishCondition is set but exception occurred while evaluting it.");
     return false;
   }
@@ -186,7 +194,7 @@ async function runChecker(task) {
 
   if (onRemote) {
     const ssh = getSsh(task.projectRootDir, task.remotehostID);
-    const cmd = `cd ${task.remoteWorkingDir} && ./${task.checker}`;
+    const cmd = `cd ${remoteShell.place(task.remoteWorkingDir)} && ./${remoteShell.word(task.checker, "The checker")}`;
     loggerWrapper.logDebug(task.projectRootDir, task.workingDir, "exec checker (remote)", cmd);
 
     const rt = await ssh.exec(cmd, 0, (data)=>{
@@ -199,17 +207,18 @@ async function runChecker(task) {
 
     const options = {
       cwd: task.workingDir,
-      env: Object.assign({}, process.env, task.env),
+      env: jobEnvironment(task.workingDir, task.env),
       shell: true
     };
 
     loggerWrapper.logDebug(task.projectRootDir, task.workingDir, "exec checker (local)", script);
-    const rt = await promisifiedSpawn(task, script, options);
+    const rt = await promisifiedSpawn(task, script, options, "checker");
     loggerWrapper.logDebug(task.projectRootDir, task.workingDir, "checker (local) done. rt =", rt);
     return rt;
   }
 }
 async function needsRetry(task, checkerRt) {
+  if (checkerRt?.submissionUnclear) return false;
   if ((typeof task.retry === "undefined" || task.retry === null)
     && (typeof task.retryCondition === "undefined" || task.retryCondition === null)) {
     return false;
@@ -228,8 +237,9 @@ async function needsRetry(task, checkerRt) {
     env.WHEEL_TASK_RT = effectiveRt;
     env.wheelTaskRT = effectiveRt;
 
-    rt = await _internal.evalCondition(task.projectRootDir, task.retryCondition, task.workingDir, env);
-  } catch {
+    rt = await _internal.evalCondition(task.projectRootDir, task.retryCondition, task.workingDir, env, task.remotehostID === "localhost" ? task : undefined);
+  } catch (error) {
+    recordConditionIssue(task.projectRootDir, task.ID, error, "retryCondition");
     loggerWrapper.logInfo(task.projectRootDir, task.workingDir, "retryCondition is set but exception occurred while evaluting it. so give up retring");
     return false;
   }
@@ -294,6 +304,7 @@ class Executer {
     const execInterval = Number.isFinite(hostinfo?.execInterval) ? hostinfo.execInterval : (isJob ? 5 : 1);
     this.batch = new SBS({
       exec: async (task)=>{
+        if (isStoppedTask(task)) return;
         task.startTime = getDateString(true, true);
 
         try {
@@ -321,9 +332,10 @@ class Executer {
         //"failed" must not be notified while the task is going to be retried, because
         //the project is stopped immediately when a failed task is notified
         //(if all retries are consumed, the state will be set in submit())
-        if (state === "failed" && await needsRetry(task, checkerRt)) {
-          return Promise.reject(task);
-        }
+        if (this.isLocal && task.state === "not-started") return;
+        const retry = state === "failed" && !(this.isLocal && (task.retry === 0 || task.retry === "0")) && await needsRetry(task, checkerRt);
+        if (this.isLocal && task.state === "not-started") return;
+        if (retry) return Promise.reject(task);
         await setTaskState(task, state);
         return state;
       },
@@ -336,6 +348,10 @@ class Executer {
     this.start = this.batch.start;
   }
 
+  get isLocal() {
+    return false;
+  }
+
   async submit(task) {
     const job = {
       args: task,
@@ -346,7 +362,8 @@ class Executer {
     //simple-batch-system calls retry() with the rejected value (the task object itself), which must
     //not be taken as the return value of the checker (WHEEL_TASK_RT became the task object on the
     //second evaluation)
-    job.retry = ()=>{
+    job.retry = (reason)=>{
+      if (reason?.submissionUnclear) return false;
       return needsRetry(task);
     };
     task.sbsID = this.batch.qsub(job);
@@ -405,16 +422,22 @@ class RemoteJobExecuter extends Executer {
 
   async exec(task) {
     const hostinfo = _internal.getSshHostinfo(task.projectRootDir, task.remotehostID);
-    const submitOpt = task.submitOption ? task.submitOption : "";
-    const submitCmd = `cd ${task.remoteWorkingDir} ${source(task)} && ${makeEnv(task)} ${this.JS.submit} ${makeQueueOpt(task, this.JS, this.queues)} ${makeStepOpt(task)} ${makeBulkOpt(task)} ${submitOpt} ./${task.script}`;
+    const submitOpt = remoteShell.options(task.submitOption, "The submit options");
+    const submitCmd = `cd ${remoteShell.place(task.remoteWorkingDir)} ${source(task)} && ${makeEnv(task)} ${this.JS.submit} ${makeQueueOpt(task, this.JS, this.queues)} ${makeStepOpt(task)} ${makeBulkOpt(task)} ${submitOpt} ./${remoteShell.word(task.script, "The script")}`;
     loggerWrapper.logDebug(task.projectRootDir, task.workingDir, "submitting job (remote):", submitCmd);
     await setTaskState(task, "running");
     const ssh = getSsh(task.projectRootDir, task.remotehostID);
 
     let outputText = "";
-    const rt = await ssh.exec(submitCmd, 60, (data)=>{
-      outputText += data;
-    });
+    delete task.submission;
+    let rt;
+    try {
+      rt = await ssh.exec(submitCmd, 60, (data)=>{
+        outputText += data;
+      });
+    } catch (err) {
+      return Promise.reject(submitFailure(task, this.JS, { err, output: outputText }));
+    }
     if (isExceededLimit(this.JS, rt, outputText)) {
       this.batch.originalMaxConcurrent = this.batch.maxConcurrent;
       this.batch.maxConcurrent = this.batch.maxConcurrent - 1;
@@ -423,17 +446,13 @@ class RemoteJobExecuter extends Executer {
       task.forceRetry = true;
       return Promise.reject(task);
     }
-    if ([255].includes(rt)) {
+    if ([255].includes(rt) && neverSent(outputText)) {
       loggerWrapper.logDebug(task.projectRootDir, task.workingDir, `recoverable error occurred (${rt})`);
       task.forceRetry = true;
       return Promise.reject(task);
     }
     if (rt !== 0) {
-      const err = new Error("submit command failed");
-      err.cmd = submitCmd;
-      err.rt = rt;
-      err.outputText = outputText;
-      return Promise.reject(err);
+      return Promise.reject(submitFailure(task, this.JS, { rt, output: outputText }));
     }
     if (this.batch.originalMaxConcurrent && this.batch.originalMaxConcurrent > this.batch.maxConcurrent) {
       this.batch.maxConcurrent = this.batch.maxConcurrent + 1;
@@ -444,10 +463,7 @@ class RemoteJobExecuter extends Executer {
     const re = new RegExp(this.JS.reJobID, "m");
     const result = re.exec(outputText);
     if (result === null || result[1] === null) {
-      const err = new Error("get jobID failed");
-      err.cmd = submitCmd;
-      err.outputText = outputText;
-      return Promise.reject(err);
+      return Promise.reject(submitFailure(task, this.JS, { rt, output: outputText }));
     }
     const jobID = result[1];
     task.jobID = jobID;
@@ -606,7 +622,7 @@ class RemoteTaskExecuter extends Executer {
   async exec(task) {
     loggerWrapper.logDebug(task.projectRootDir, task.workingDir, "prepare done");
     await setTaskState(task, "running");
-    const cmd = `cd ${task.remoteWorkingDir} && ${makeEnv(task)} ./${task.script}`;
+    const cmd = `cd ${remoteShell.place(task.remoteWorkingDir)} && ${makeEnv(task)} ./${remoteShell.word(task.script, "The script")}`;
     loggerWrapper.logDebug(task.projectRootDir, task.workingDir, "exec (remote)", cmd);
 
     //if exception occurred in ssh.exec, it will be catched in caller
@@ -626,9 +642,10 @@ class RemoteTaskExecuter extends Executer {
  * @param {object} options - option object for child_process.spawn
  * @returns {Promise} - resolved when spawed script is done
  */
-function promisifiedSpawn(task, script, options) {
+function promisifiedSpawn(task, script, options, role = "task") {
   return new Promise((resolve, reject)=>{
-    const cp = _internal.childProcess.spawn(script, [], options);
+    const cp = spawnJob(_internal.childProcess.spawn, task.projectRootDir, script, [], options, true);
+    observeTask(task, cp, role);
 
     cp.stdout.on("data", (data)=>{
       loggerWrapper.logStdout(task.projectRootDir, task.workingDir, data.toString());
@@ -653,6 +670,10 @@ class LocalTaskExecuter extends Executer {
     super(hostinfo, isJob);
   }
 
+  get isLocal() {
+    return true;
+  }
+
   async exec(task) {
     await setTaskState(task, "running");
     const script = path.resolve(task.workingDir, task.script);
@@ -660,7 +681,7 @@ class LocalTaskExecuter extends Executer {
 
     const options = {
       cwd: task.workingDir,
-      env: Object.assign({}, process.env, task.env),
+      env: jobEnvironment(task.workingDir, task.env),
       shell: true
     };
     return promisifiedSpawn(task, script, options);
