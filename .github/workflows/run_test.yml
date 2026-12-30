@@ -75,8 +75,9 @@ jobs:
           #the coverage of a few tests varies a little from run to run (asynchronous processing)
           MAX_INCREASE: "5"
         run: node .github/scripts/coverageGate.mjs server/coverage/coverage-summary.json server-ut
+      #kept also when the gate fails: the summary has the numbers of each file
       - uses: actions/upload-artifact@v4
-        if: inputs.coverage
+        if: always() && inputs.coverage
         with:
           name: coverage-server-ut
           path: server/coverage/coverage-summary.json
