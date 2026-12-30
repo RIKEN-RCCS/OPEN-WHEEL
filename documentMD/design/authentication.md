@@ -120,8 +120,8 @@ ${WHEEL_SESSION_DB_DIR}/session.db
 `enableWebApi: true` のとき、OAuth2ベースのWeb API認証が有効になる。
 詳細は `server/app/core/webAPI.js` および `server/app/core/jwtServerPassphraseManager.js` を参照。
 
-リモートホストとの認証には JWT（JSON Web Token）を使用しており、
-`jwtServerPassphraseManager.js` がパスフレーズを管理する。
+Gfarm の認証に使う JWT（JSON Web Token）は、利用者がリモートホスト上で起動した `jwt-agent` が扱う。
+WHEEL は、そのパスフレーズを要求せず、保持もしない。
 
 ## 8. セキュリティ上の注意事項
 

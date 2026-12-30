@@ -171,7 +171,7 @@ S8 は欠番。
 ```bash
 cd test
 npx playwright install chromium   # 初回のみ
-npm run test:pw:start             # WHEEL、テスト用のリモートホスト、認証ありの WHEEL を起動
+npm run test:pw:start             # WHEEL、テスト用のリモートホスト、認証ありの WHEEL を起動し、使い捨ての SSH 鍵を登録
 npx playwright test
 npm run test:pw:stop
 ```
@@ -203,7 +203,7 @@ SSHテストサーバー: naoso5/openpbs（port 4000:22）
 ```
 トリガー: main と maintenance* 以外の全ブランチへのpush
 client-test: npm run test -w client(T2)、npm run test:ct(T3、test/ で実行)
-playwright : test/compose.yml の wheel、wheel_release_test_server、wheel_auth を起動して npx playwright test(T4)
+playwright : test/compose.yml の wheel、wheel_release_test_server、wheel_auth を起動し、使い捨ての SSH 鍵を登録して npx playwright test(T4)
 失敗時のアーティファクト: playwright-report、playwright-results、WHEEL のコンテナのログ(T4)、playwright-ct-report、playwright-ct-results(T3)
 ```
 
