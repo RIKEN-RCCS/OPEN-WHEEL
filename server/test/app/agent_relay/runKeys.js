@@ -4,14 +4,12 @@
  */
 import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
-import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { expect } from "chai";
 import SshClientWrapper from "ssh-client-wrapper";
 import { endRunKey, loginOfPerson, useRunKey } from "../../../app/agent_relay/runKeys.js";
-
-const SSHD = "/usr/sbin/sshd";
+import { SSHD, startSshd } from "../../testSshd.js";
 
 //a real sshd of this user whose home is a folder of the test; the ~/.ssh of the user is not touched
 describe("a run with a key of its own", function () {
@@ -42,39 +40,7 @@ describe("a run with a key of its own", function () {
 
     for (const name of ["host", "person"])
       execFileSync("ssh-keygen", ["-q", "-t", "ed25519", "-N", "", "-C", name, "-f", path.join(dir, name)]);
-    port = await new Promise((resolve)=>{
-      const s = net.createServer().listen(0, "127.0.0.1", ()=>{
-        const p = s.address().port;
-        s.close(()=>{
-          return resolve(p);
-        });
-      });
-    });
-    fs.writeFileSync(path.join(dir, "config"), `Port ${port}\nListenAddress 127.0.0.1\nHostKey ${dir}/host\nPidFile none\nUsePAM no\nStrictModes no\nPasswordAuthentication no\nKbdInteractiveAuthentication no\nAuthorizedKeysFile ${file()}\nSetEnv HOME=${home}\n`);
-    //an sshd started by root needs this folder; in a container no service has made it
-    if (process.getuid() === 0) fs.mkdirSync("/run/sshd", { recursive: true, mode: 0o755 });
-    sshd = spawn(SSHD, ["-D", "-e", "-f", path.join(dir, "config")], { stdio: ["ignore", "ignore", "pipe"] });
-    let said = "";
-    sshd.stderr.on("data", (d)=>{
-      said += d;
-    });
-    let up = false;
-
-    for (let i = 0; i < 50 && !up; i++) {
-      up = await new Promise((resolve)=>{
-        const c = net.connect(port, "127.0.0.1", ()=>{
-          c.destroy();
-          resolve(true);
-        }).on("error", ()=>{
-          return resolve(false);
-        });
-      });
-      if (!up) await new Promise((r)=>{
-        return setTimeout(r, 100);
-      });
-    }
-    //without it, every test that expects a refused login would pass
-    if (!up) throw new Error(`the sshd of this test did not start: ${said}`);
+    ({ port, sshd } = await startSshd(dir, file(), [`SetEnv HOME=${home}`]));
   });
   after(()=>{
     sshd?.kill();

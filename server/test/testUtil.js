@@ -76,10 +76,11 @@ async function registerTestKey(host, password) {
   const byKey = path.join(dir, "k");
   fs.mkdirSync(byPassword);
   fs.mkdirSync(byKey);
+  //in the image of the test server, ~/.ssh is an empty folder of root
   const ssh = new SshClientWrapper({ ...host, password, noStrictHostKeyChecking: true, ControlPersistDir: byPassword });
   try {
     const publicKey = fs.readFileSync(`${file}.pub`, "utf8").trim();
-    const rt = await ssh.exec(`umask 077; mkdir -p ~/.ssh && echo '${publicKey}' >> ~/.ssh/authorized_keys`, 60);
+    const rt = await ssh.exec(`umask 077; [ -w ~/.ssh ] || rmdir ~/.ssh; mkdir -p ~/.ssh && echo '${publicKey}' >> ~/.ssh/authorized_keys`, 60);
     if (rt !== 0) throw new Error(`the test key could not be registered: ${rt}`);
   } finally {
     await ssh.disconnect();
