@@ -3,14 +3,20 @@
  * Copyright (c) Research Institute for Information Technology(RIIT), Kyushu University. All rights reserved.
  * See License in the project root for the license information.
  */
+import * as remoteShell from "../mcp/collab_core/remoteShell.js";
+import { prepareLocalUpload } from "../mcp/localUpload.js";
+import { askLocalUploadConflict } from "../mcp/uploadConflict.js";
 import path from "path";
+import { asFileRequest } from "../agent_relay/ownConnection.js";
 import fs from "fs-extra";
 import * as glob from "glob";
 import { minimatch } from "minimatch";
 import klaw from "klaw";
 
 import isPathInside from "is-path-inside";
-import { gitAdd, gitRm, gitCommit, gitLFSTrack, gitLFSUntrack, isLFS } from "../core/gitOperator2.js";
+import { gitAdd, gitRm, gitLFSTrack, gitLFSUntrack, isLFS } from "../core/gitOperator2.js";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import { convertPathSep } from "../core/pathUtils.js";
 import { getUnusedPath } from "../core/fileUtils.js";
 import { deliverFile } from "../core/deliverFile.js";
@@ -241,7 +247,8 @@ export async function onCommitFiles(projectRootDir, files, cb) {
     const filenames = files.map((file)=>{
       return file.name;
     });
-    await gitCommit(projectRootDir, undefined, filenames);
+    await promisify(execFile)("git", ["--literal-pathspecs", "commit", "-m", "save project", "--", ...filenames],
+      { cwd: projectRootDir });
   } catch (err) {
     notifyUser(projectRootDir, "commit files failed", err);
     cb(false);
@@ -264,27 +271,39 @@ export async function onUploadFileSaved(event, socket) {
   const uploadDir = path.resolve(projectRootDir, event.file.meta.currentDir);
   const uploadClient = event.file.meta.clientID;
   const destPath = path.resolve(uploadDir, event.file.meta.orgName);
+  const place = isPathInside(destPath, projectRootDir)
+    ? await prepareLocalUpload(projectRootDir, event.file, socket)
+    : (install)=>{ return install(()=>{}); };
+  if (!place) return;
 
   //If overwrite not explicitly requested, check whether destination already exists
   if (event.file.meta.overwrite !== true && await fs.pathExists(destPath)) {
-    const choice = await new Promise((resolve)=>{
-      const uploadId = event.file.id;
-      let timeoutId = null;
-      const handler = (response)=>{
-        if (response.uploadId === uploadId) {
-          clearTimeout(timeoutId);
-          socket.off("resolveUploadConflict", handler);
-          resolve(response.choice);
-        }
-      };
-      timeoutId = setTimeout(()=>{
-        socket.off("resolveUploadConflict", handler);
-        resolve("rename");
-      }, 60000);
-      socket.on("resolveUploadConflict", handler);
-      socket.emit("uploadConflict", { filename: event.file.meta.orgName, uploadId });
-    });
+    const local = isPathInside(destPath, projectRootDir);
+    const choice = local
+      ? await askLocalUploadConflict(socket, event.file)
+      : await new Promise((resolve)=>{
+          const uploadId = event.file.id;
+          let timeoutId = null;
+          const handler = (response)=>{
+            if (response.uploadId === uploadId) {
+              clearTimeout(timeoutId);
+              socket.off("resolveUploadConflict", handler);
+              resolve(response.choice);
+            }
+          };
+          timeoutId = setTimeout(()=>{
+            socket.off("resolveUploadConflict", handler);
+            resolve("rename");
+          }, 60000);
+          socket.on("resolveUploadConflict", handler);
+          socket.emit("uploadConflict", { filename: event.file.meta.orgName, uploadId });
+        });
 
+    if (local && choice === null) {
+      await fs.remove(event.file.pathName);
+      getLogger(projectRootDir).info("upload cancelled before a conflict decision");
+      return;
+    }
     if (choice === "skip") {
       await fs.remove(event.file.pathName);
       getLogger(projectRootDir).info(`upload skipped (user chose skip): ${destPath}`);
@@ -293,28 +312,35 @@ export async function onUploadFileSaved(event, socket) {
     event.file.meta.overwrite = choice === "overwrite";
   }
 
-  const absFilename = event.file.meta.overwrite
-    ? destPath
-    : await getUnusedPath(uploadDir, event.file.meta.orgName);
-  if (event.file.meta.overwrite) {
-    await fs.remove(absFilename);
-  }
-  await fs.move(event.file.pathName, absFilename);
-  const fileSizeMB = parseInt(event.file.size / 1024 / 1024, 10);
-  getLogger(projectRootDir).info(`upload completed ${absFilename} [${fileSizeMB > 1 ? `${fileSizeMB} MB` : `${event.file.size} Byte`}]`);
-  if (event.file.meta.skipGit || !isPathInside(absFilename, projectRootDir)) {
-    getLogger(projectRootDir).debug("git add skipped", event.file.name);
-  } else {
-    if (fileSizeMB > gitLFSSize) {
-      await gitLFSTrack(projectRootDir, absFilename);
+  const absFilename = await place(async (placed)=>{
+    const absFilename = event.file.meta.overwrite
+      ? destPath
+      : await getUnusedPath(uploadDir, event.file.meta.orgName);
+    if (event.file.meta.overwrite) {
+      await fs.remove(absFilename);
     }
-    await gitAdd(projectRootDir, absFilename);
-  }
+    await fs.move(event.file.pathName, absFilename);
+    placed();
+    const fileSizeMB = parseInt(event.file.size / 1024 / 1024, 10);
+    getLogger(projectRootDir).info(`upload completed ${absFilename} [${fileSizeMB > 1 ? `${fileSizeMB} MB` : `${event.file.size} Byte`}]`);
+    if (event.file.meta.skipGit || !isPathInside(absFilename, projectRootDir)) {
+      getLogger(projectRootDir).debug("git add skipped", event.file.name);
+    } else {
+      if (fileSizeMB > gitLFSSize) {
+        await gitLFSTrack(projectRootDir, absFilename);
+      }
+      await gitAdd(projectRootDir, absFilename);
+    }
+    return absFilename;
+  });
+  if (!absFilename) return;
   if (event.file.meta.remotehost && event.file.meta.remoteUploadPath) {
     getLogger(projectRootDir).debug(`upload ${absFilename} to ${event.file.meta.remotehost}`);
     const id = remoteHost.getID("name", event.file.meta.remotehost);
-    const ssh = await getSsh(projectRootDir, id);
-    await ssh.send([absFilename], event.file.meta.remoteUploadPath, ["--remove-source-files"]);
+    const ssh = await asFileRequest(socket, projectRootDir, ()=>{
+      return getSsh(projectRootDir, id);
+    });
+    await ssh.send([absFilename], remoteShell.plainPlace(event.file.meta.remoteUploadPath, "The folder for the upload"), ["--remove-source-files"]);
   }
   const result = await fileBrowser(path.dirname(absFilename), {
     request: path.dirname(absFilename),

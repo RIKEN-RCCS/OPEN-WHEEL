@@ -12,6 +12,7 @@ status=$?
 
 ${COMPOSE} up -d --build wheel_release_test wheel_release_test_server wheel_auth || exit 1
 npx wait-on http://localhost:8089 http://localhost:8090/login --timeout 600000 || exit 1
+bash register-test-key.sh || exit 1
 WHEEL_COVERAGE=1 npx playwright test "$@" || status=$?
 #T3, compiled as in the build for T4 (playwright-ct/vite.config.js); Vue reports no warnings in this run
 NODE_ENV=production WHEEL_COVERAGE=1 npx playwright test -c playwright-ct.config.js || status=$?

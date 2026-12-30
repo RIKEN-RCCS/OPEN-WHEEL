@@ -4,7 +4,7 @@
  * See License in the project root for the license information.
  */
 import path from "path";
-import klaw from "klaw";
+import { glob } from "glob";
 
 import { getThreeGenerationFamily } from "../core/workflowUtil.js";
 import { getLogger } from "../logSettings.js";
@@ -115,27 +115,19 @@ export async function sendProjectJson(projectRootDir, argProjectJson) {
 export async function sendTaskStateList(projectRootDir) {
   let jsonFiles;
   try {
-    jsonFiles = await new Promise((resolve, reject)=>{
-      const p = [];
-      klaw(projectRootDir)
-        .on("data", (item)=>{
-          if (!item.path.endsWith(componentJsonFilename)) {
-            return;
-          }
-          p.push(readJsonGreedy(item.path));
-        })
-        .on("error", reject)
-        .on("end", ()=>{
-          resolve(Promise.all(p));
-        });
-    });
+    const files = await glob(path.join("**", componentJsonFilename), { cwd: projectRootDir, absolute: true });
+    jsonFiles = await Promise.all(files.map((file)=>{
+      return readJsonGreedy(file).catch(()=>{
+        return null; //gone since the search
+      });
+    }));
   } catch (err) {
     getLogger(projectRootDir).warn("sendTaskStateList failed", err);
     return;
   }
   const data = jsonFiles
     .filter((e)=>{
-      return e.type === "task" && Object.prototype.hasOwnProperty.call(e, "ancestorsName");
+      return e?.type === "task" && Object.prototype.hasOwnProperty.call(e, "ancestorsName");
     })
     .map(taskStateFilter);
   await emitAll(projectRootDir, "taskStateList", data);

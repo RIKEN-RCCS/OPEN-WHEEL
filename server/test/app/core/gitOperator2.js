@@ -58,7 +58,7 @@ describe("gitOperator2", ()=>{
       } }, stderr: { on: (event, handler)=>{
         handler("stderr");
       } }, on: (event, handler)=>{
-        if (event === "exit") {
+        if (event === "close") {
           handler(0);
         }
       } };
@@ -77,7 +77,7 @@ describe("gitOperator2", ()=>{
       } }, stderr: { on: (event, handler)=>{
         handler("stderr");
       } }, on: (event, handler)=>{
-        if (event === "exit") {
+        if (event === "close") {
           handler(0);
         }
       } };
@@ -123,7 +123,7 @@ describe("gitOperator2", ()=>{
       } }, stderr: { on: (event, handler)=>{
         handler("stderr");
       } }, on: (event, handler)=>{
-        if (event === "exit") {
+        if (event === "close") {
           handler(1);
         }
       } };
@@ -149,7 +149,7 @@ describe("gitOperator2", ()=>{
       } }, stderr: { on: (event, handler)=>{
         handler("stderr");
       } }, on: (event, handler)=>{
-        if (event === "exit") {
+        if (event === "close") {
           handler(0);
         }
       } };

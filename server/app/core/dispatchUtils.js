@@ -3,6 +3,9 @@
  * Copyright (c) Research Institute for Information Technology(RIIT), Kyushu University. All rights reserved.
  * See License in the project root for the license information.
  */
+import { spawnJob } from "../mcp/collab_core/localJob.js";
+import { ConditionScriptRequired } from "../mcp/collab_core/componentLog.js";
+import { jobEnvironment } from "../mcp/collab_core/jobEnvironment.js";
 import path from "path";
 import childProcess from "child_process";
 import fs from "fs-extra";
@@ -11,6 +14,7 @@ import { getLogger } from "../logSettings.js";
 import { replacePathsep } from "./pathUtils.js";
 import { remoteHost, componentJsonFilename } from "../db/db.js";
 import { getSshHostinfo } from "./sshManager.js";
+import { declarations } from "../mcp/collab_core/expressions.js";
 import process from "process";
 
 export const _internal = {
@@ -32,9 +36,11 @@ export const _internal = {
  * @param {object} options - option object for child_process.spawn
  * @returns {Promise} - resolved with return value of script if normaly finished. rejected if abnormal termination occurred
  */
-_internal.pspawn = async function (projectRootDir, script, args, options) {
+_internal.pspawn = async function (projectRootDir, script, args, options, owner) {
+  if (owner?.state === "not-started") return false;
   return new Promise((resolve, reject)=>{
-    const cp = _internal.childProcess.spawn(script, args, options);
+    const cp = spawnJob(_internal.childProcess.spawn, projectRootDir, script, args, options, Boolean(owner));
+    if (owner) owner.handler = cp;
     cp.on("error", reject);
     cp.on("close", (code)=>{
       _internal.getLogger(projectRootDir).debug("return value of conditional expression = ", code);
@@ -58,7 +64,7 @@ export const pspawn = _internal.pspawn;
  * @param {object} env - environment variables
  * @returns {Promise | boolean} -
  */
-export async function evalCondition(projectRootDir, condition, cwd, env) {
+export async function evalCondition(projectRootDir, condition, cwd, env, owner) {
   //condition is always string for now. but keep following just in case
   if (typeof condition === "boolean") {
     return condition;
@@ -73,20 +79,18 @@ export async function evalCondition(projectRootDir, condition, cwd, env) {
     await _internal.addX(script);
     const dir = path.dirname(script);
     const options = {
-      env: Object.assign({}, _internal.process.env, env),
+      env: jobEnvironment(dir, env),
       cwd: dir,
       shell: "bash"
     };
 
-    return _internal.pspawn(projectRootDir, script, [], options);
+    return _internal.pspawn(projectRootDir, script, [], options, owner);
+  }
+  if (process.env.WHEEL_JOB_IMAGE !== undefined) {
+    throw new ConditionScriptRequired();
   }
   _internal.getLogger(projectRootDir).debug("evalute ", condition);
-  let conditionExpression = "";
-
-  for (const [key, value] of Object.entries(env)) {
-    conditionExpression += `let ${key}="${value}";\n`;
-  }
-  conditionExpression += condition;
+  const conditionExpression = declarations(env) + condition;
   return eval?.(conditionExpression);
 }
 

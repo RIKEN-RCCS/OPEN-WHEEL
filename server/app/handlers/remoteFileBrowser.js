@@ -3,6 +3,9 @@
  * Copyright (c) Research Institute for Information Technology(RIIT), Kyushu University. All rights reserved.
  * See License in the project root for the license information.
  */
+import * as remoteShell from "../mcp/collab_core/remoteShell.js";
+import { requireGfarmAgent } from "../mcp/keyLogin.js";
+//the JWT passphrase is not kept
 import path from "path";
 import fs from "fs-extra";
 import { readComponentJsonByID } from "../core/componentJsonIO.js";
@@ -18,7 +21,7 @@ import {
   removeRemoteFileOrDirectory,
   renameRemoteFileOrDirectory
 } from "../core/remoteFileUtils.js";
-import { setJWTServerPassphrase } from "../core/jwtServerPassphraseManager.js";
+import { KEY_LOGIN_REQUIRED } from "../mcp/keyLogin.js";
 
 async function onRequestRemoteConnection(socket, projectRootDir, componentID, cb) {
   const component = await readComponentJsonByID(projectRootDir, componentID);
@@ -34,6 +37,7 @@ async function onRequestRemoteConnection(socket, projectRootDir, componentID, cb
       if (await checkJWTAgent(projectRootDir, hostinfo.id)) {
         getLogger(projectRootDir).debug(`jwt-agent is already running on ${hostinfo.name}`);
       } else {
+        requireGfarmAgent(hostinfo);
         getLogger(projectRootDir).debug(`get jwt-server passphrase for ${hostinfo.name}`);
         const phGfarm = await askPassword(socket.id, hostinfo.name, "passphrase", hostinfo.JWTServerURL);
         getLogger(projectRootDir).debug(`start jwt-agent on ${hostinfo.name}`);
@@ -44,11 +48,10 @@ async function onRequestRemoteConnection(socket, projectRootDir, componentID, cb
           err.hostinfo = hostinfo;
           throw err;
         }
-        getLogger(projectRootDir).debug(`store jwt-server's passphrase ${hostinfo.name}`);
-        setJWTServerPassphrase(projectRootDir, hostinfo.id, phGfarm);
       }
     }
-  } catch {
+  } catch (err) {
+    if (err?.code === KEY_LOGIN_REQUIRED) notifyUser(projectRootDir, err.message);
     cb(false);
     return;
   }
@@ -109,7 +112,7 @@ async function onGetRemoteFileList(projectRootDir, host, { path: target }, cb) {
   try {
     const id = remoteHost.getID("name", host);
     const ssh = await getSsh(projectRootDir, id);
-    const lsResults = await ssh.ls(target, ["-F"]);
+    const lsResults = await ssh.ls(remoteShell.place(target), ["-F"]);
     if (!Array.isArray(lsResults)) {
       getLogger(projectRootDir).error(projectRootDir, "ls on remotehost failed", lsResults);
       return cb(null);
@@ -121,7 +124,9 @@ async function onGetRemoteFileList(projectRootDir, host, { path: target }, cb) {
     });
     const readlinkResults = [];
     if (links.length > 0) {
-      const { output, rt } = await ssh.execAndGetOutput(` cd ${target};for i in ${links.join(" ")};do echo $i; stat -c %F $(readlink -f $i);done`, 0);
+      const { output, rt } = await ssh.execAndGetOutput(` cd ${remoteShell.place(target)};for i in ${links.map((name)=>{
+        return remoteShell.word(name);
+      }).join(" ")};do echo "$i"; stat -c %F "$(readlink -f -- "$i")";done`, 0);
 
       if (rt !== 0) {
         getLogger(projectRootDir).error(projectRootDir, "readlink on remotehost failed", rt);
@@ -150,7 +155,7 @@ async function onRemoteDownload(projectRootDir, target, host, cb) {
 
     const id = remoteHost.getID("name", host);
     const ssh = await getSsh(projectRootDir, id);
-    await ssh.recv([target], `${tmpDir}/`);
+    await ssh.recv([remoteShell.fileIn(target)], `${tmpDir}/`);
     const stats = await fs.stat(path.resolve(tmpDir, downloadContentName));
     if (stats.isDirectory()) {
       zip(path.resolve(tmpDir, downloadContentName), `${path.resolve(tmpDir, downloadContentName)}.zip`);

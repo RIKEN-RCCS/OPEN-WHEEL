@@ -62,6 +62,16 @@ test.describe("file area", ()=>{
     await expect(area.getByText("a.txt", { exact: true })).toHaveCount(0);
   });
 
+  for (const kind of ["file", "dir"]) {
+    test(`the name of a new ${kind} can be typed at once, without clicking the field`, async ({ page })=>{
+      await page.locator(`[data-cy="file_browser-new_${kind}-btn"]`).click();
+      const input = page.locator("[data-cy=\"file_browser-input-text_field\"] input");
+      await expect(input).toBeFocused();
+      await page.keyboard.type("typed");
+      await expect(input).toHaveValue("typed");
+    });
+  }
+
   test("a file is uploaded", async ({ page })=>{
     const chooser = page.waitForEvent("filechooser");
     await page.locator("[data-cy=\"file_browser-upload-btn\"]").click();

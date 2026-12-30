@@ -6,6 +6,7 @@
 <template>
   <v-navigation-drawer
     v-if="drawerVisible"
+    :mobile-breakpoint="1024"
     location="right"
     absolute
     :width="propWidth"
@@ -47,7 +48,9 @@
           </template>
         </v-tooltip>
       </v-toolbar-items>
+      <edit-hold-cue :component-id="copySelectedComponent.ID" />
     </v-toolbar>
+    <submission-notice :submission="copySelectedComponent.submission" />
     <v-form
       v-model="validName"
       @submit.prevent
@@ -718,6 +721,9 @@ import listForm from "../components/common/listForm.vue";
 import fileBrowser from "../components/fileBrowser.vue";
 import remoteFileBrowser from "../components/remoteFileBrowser.vue";
 import gfarmTarBrowser from "../components/gfarmTarBrowser.vue";
+import editHoldCue from "../components/editHoldCue.vue";
+import { editHold } from "../lib/editHold.js";
+import submissionNotice from "../components/submissionNotice.vue";
 import { isValidName } from "../lib/utility.js";
 import { isValidInputFilename, isValidOutputFilename } from "../lib/clientUtility.js";
 import { mapState, mapGetters, mapActions, mapMutations } from "vuex";
@@ -753,6 +759,8 @@ const isValidKeepProp = (v)=>{
 export default {
   name: "ComponentProperty",
   components: {
+    editHoldCue,
+    submissionNotice,
     listForm,
     fileBrowser,
     remoteFileBrowser,
@@ -865,6 +873,9 @@ export default {
     isHpciss() {
       return isNormalObject(this.selectedComponent) && ["hpciss", "hpcisstar"].includes(this.selectedComponent.type);
     },
+    readOnly() {
+      return this.$store.state.readOnly || editHold.others.includes(this.selectedComponent?.ID);
+    },
     excludeList() {
       if (!Array.isArray(this.copySelectedComponent.exclude)) {
         return [];
@@ -948,6 +959,11 @@ export default {
     selectedComponent(newValue, oldValue) {
       this.drawerVisible = newValue !== null;
       if (!this.selectedComponent || (newValue !== null && oldValue !== null && newValue.ID === oldValue.ID)) {
+        //the saved name can arrive after the panel was opened again; never replace what the person is typing
+        const before = oldValue?.outputFiles?.[0]?.name ?? "";
+        if (newValue?.type === "source" && (this.sourceOutputFile ?? "") === before) {
+          this.sourceOutputFile = newValue.outputFiles?.[0]?.name ?? null;
+        }
         return;
       }
       this.sourceOutputFile = Array.isArray(this.selectedComponent.outputFiles) && this.selectedComponent.outputFiles[0] ? this.selectedComponent.outputFiles[0].name : null;

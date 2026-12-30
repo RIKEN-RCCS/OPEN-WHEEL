@@ -121,7 +121,7 @@ This completes the workflow creation process. Click the __save project__ button 
 
 ## 3. Running the Project
 Click the __run project__ button to run the project.
-First, you will be asked for the password for the private key you need to log in to Fugaku, but after that, no further action is required until the end of the workflow.
+Register the key you need to log in to Fugaku beforehand (see [SSH authentication]({{ site.baseurl }}/reference/2_remotehost_screen/ssh_auth/), in Japanese). No further action is required until the end of the workflow.
 
 ## 4. Checking Analysis Results
 

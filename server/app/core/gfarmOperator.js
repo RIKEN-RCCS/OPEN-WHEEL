@@ -3,8 +3,9 @@
  * Copyright (c) Research Institute for Information Technology(RIIT), Kyushu University. All rights reserved.
  * See License in the project root for the license information.
  */
+import * as remoteShell from "../mcp/collab_core/remoteShell.js";
+import { requireGfarmAgent } from "../mcp/keyLogin.js";
 import path from "path";
-import { getLogger } from "../logSettings.js";
 import { getSsh, getSshHostinfo } from "./sshManager.js";
 import { getJWTServerPassphrase } from "../core/jwtServerPassphraseManager.js";
 
@@ -17,7 +18,7 @@ const _internal = {
 async function execOnCSGW(projectRootDir, hostID, timeout, cmd, ...args) {
   const ssh = await _internal.getSsh(projectRootDir, hostID);
   const cmdline = args.reduce((a, c)=>{
-    return `${a} ${c}`;
+    return `${a} ${remoteShell.word(c)}`;
   },
   cmd);
 
@@ -49,16 +50,17 @@ function formatGfarmURL(target) {
 
 async function checkJWTAgent(projectRootDir, hostID) {
   const ssh = await _internal.getSsh(projectRootDir, hostID);
-  let result = false;
+  let status = "";
   await ssh.exec("jwt-agent --status", 60, (data)=>{
-    if (/^jwt-agent.* is running/.exec(data)) {
-      getLogger(projectRootDir).debug(data);
-      result = true;
-    } else {
-      getLogger(projectRootDir).warn(data);
-    }
+    status = (status + data).slice(0, 4096);
   });
-  return result;
+  //the host may print lines of its own, such as a login message
+  const lines = status.split(/\r?\n/).filter((line)=>{
+    return line.startsWith("jwt-agent");
+  });
+  return lines.length > 0 && lines.every((line)=>{
+    return /^jwt-agent(?: \(pid \d+\)| pid \d+)? is running$/.test(line);
+  });
 }
 
 async function startJWTAgent(projectRootDir, hostID, passphrase) {
@@ -66,9 +68,11 @@ async function startJWTAgent(projectRootDir, hostID, passphrase) {
     return false;
   }
   const ssh = await _internal.getSsh(projectRootDir, hostID);
-  const { JWTServerUser, JWTServerURL } = await _internal.getSshHostinfo(projectRootDir, hostID);
+  const hostinfo = await _internal.getSshHostinfo(projectRootDir, hostID);
+  requireGfarmAgent(hostinfo);
+  const { JWTServerUser, JWTServerURL } = hostinfo;
   const JWTServerPassphrase = passphrase || await _internal.getJWTServerPassphrase(projectRootDir, hostID);
-  return ssh.expect(`jwt-agent -s ${JWTServerURL} -l ${JWTServerUser}`, [
+  return ssh.expect(`jwt-agent -s ${remoteShell.word(JWTServerURL)} -l ${remoteShell.word(JWTServerUser)}`, [
     { expect: "Passphrase", send: JWTServerPassphrase }
   ], null, 60);
 }
@@ -131,7 +135,7 @@ async function gfpcopy(projectRootDir, hostID, src, dst, toGfarm, timeout = 60) 
 async function gfptarCreate(projectRootDir, hostID, src, target, timeout = 60) {
   await startJWTAgent(projectRootDir, hostID, timeout);
   const archivePath = formatGfarmURL(target);
-  return execOnCSGW(projectRootDir, hostID, timeout, `cd ${src} && shopt -s dotglob nullglob && gfptar -v -c ${archivePath} *`);
+  return execOnCSGW(projectRootDir, hostID, timeout, `cd ${remoteShell.place(src)} && shopt -s dotglob nullglob && gfptar -v -c ${remoteShell.word(archivePath)} *`);
 }
 
 /**
@@ -273,7 +277,7 @@ async function setGfarmXattr(projectRootDir, hostID, gfarmPath, attrName, xmlStr
   const pathOnGfarm = formatGfarmURL(gfarmPath);
   const base64Xml = Buffer.from(xmlString).toString("base64");
   const tmpFile = `/tmp/wheel_xattr_${Date.now()}.xml`;
-  const cmd = `echo '${base64Xml}' | base64 -d > ${tmpFile} && gfxattr -s -x -f ${tmpFile} ${pathOnGfarm} ${attrName} && rm -f ${tmpFile}`;
+  const cmd = `echo '${base64Xml}' | base64 -d > ${tmpFile} && gfxattr -s -x -f ${tmpFile} ${remoteShell.word(pathOnGfarm)} ${remoteShell.word(attrName)} && rm -f ${tmpFile}`;
   return execOnCSGW(projectRootDir, hostID, timeout, cmd);
 }
 

@@ -187,6 +187,27 @@ export default [
     }
   },
   {
+    //shared by the server and the signer page
+    files: ["server/app/agent_relay/core/*.mjs"],
+    languageOptions: {
+      globals: {
+        ...globals.nodeBuiltin,
+        ...globals.node
+      },
+      sourceType: "module"
+    }
+  },
+  {
+    //code of pages, served or written into a page by the server
+    files: ["server/app/agent_relay/badge.js", "server/app/agent_relay/core/browser/*.mjs", "server/app/mcp/reviewUI.js", "server/app/mcp/tokenLink.js", "server/app/mcp/tokenUI.js"],
+    languageOptions: {
+      globals: {
+        ...globals.browser
+      },
+      sourceType: "module"
+    }
+  },
+  {
     files: ["common/*.cjs"],
     plugins: {
       n
@@ -310,6 +331,19 @@ export default [
       ],
       "no-warning-comments": "warn",
       "require-unicode-regexp": "off"
+    }
+  },
+  {
+    //the names of the arguments of MCP tools have underscores
+    files: ["server/app/mcp/tools/*.js"],
+    rules: {
+      camelcase: [
+        "error",
+        {
+          properties: "never",
+          allow: ["^[a-z]+(_[a-z]+)+$"]
+        }
+      ]
     }
   }
 ];

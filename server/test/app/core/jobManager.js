@@ -4,8 +4,11 @@
  * See License in the project root for the license information.
  */
 import { EventEmitter } from "events";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { expect } from "chai";
+import { addRequest, clearAll, getRequest } from "rwatchd";
 import sinon from "sinon";
 import { _internal, getFirstCapture, getBulkFirstCapture, isJobFailed, getStatusCode, createRequestForWebAPI, createRequest, registerJob, cancelJobStatusCheck } from "../../../app/core/jobManager.js";
 describe("#getFirstCapture", ()=>{
@@ -216,6 +219,36 @@ describe("#isJobFailed", ()=>{
     it("should judge a failed job as failed", ()=>{
       expect(isJobFailed(SLURM, "FAILED")).to.be.true;
       expect(isJobFailed(SLURM, "CANCELLED")).to.be.true;
+    });
+    //rwatchd asks for all jobs of one host with one command
+    it("should see each of two running jobs as running", async function () {
+      this.timeout(20000);
+      const dir = mkdtempSync(path.join(os.tmpdir(), "wheel-sacct-"));
+      //sacct takes "11,12" as two jobs and reads "11-j12" as job 11
+      writeFileSync(path.join(dir, "sacct"), `for a in "$@"; do list=$a; done
+for id in $(echo "$list" | tr , " "); do id=\${id%%-*}; printf '%s,RUNNING\\n%s.batch,RUNNING\\n' "$id" "$id"; done
+`);
+
+      try {
+        const answers = await Promise.all(["11", "12"].map((jobID)=>{
+          //without the command for finished jobs, which would go through ssh
+          const { finishedHook, ...request } = createRequest({ host: "localhost", statusCheckInterval: 1 }, { type: "task", jobID }, SLURM);
+          expect(finishedHook.cmd).to.match(/^sacct /);
+          const id = addRequest({ ...request, cmd: request.cmd.replace("sacct", `sh ${dir}/sacct`), hostInfo: { host: "localhost" } });
+
+          return new Promise((resolve)=>{
+            for (const name of ["checked", "finished", "failed"]) {
+              getRequest(id).event.once(name, ()=>{
+                resolve(name);
+              });
+            }
+          });
+        }));
+        expect(answers).to.deep.equal(["checked", "checked"]);
+      } finally {
+        await clearAll();
+        rmSync(dir, { recursive: true, force: true });
+      }
     });
   });
 });

@@ -389,8 +389,8 @@ describe("UT for Dispatcher class", function () {
           }
           addSsh(projectRootDir, hostInfo, ssh);
         } catch (e) {
-          console.log(`ssh connection failed to ${remotehostName} due to "${e}" so remote exec test is skipped`);
-          this.skip();
+          //a skipped test would hide that nothing was run on the test server
+          throw new Error(`ssh connection failed to ${remotehostName}: ${e.message}`, { cause: e });
         }
       });
       after(async ()=>{

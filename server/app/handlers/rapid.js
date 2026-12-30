@@ -3,10 +3,16 @@
  * Copyright (c) Research Institute for Information Technology(RIIT), Kyushu University. All rights reserved.
  * See License in the project root for the license information.
  */
+import { openInTurn } from "../mcp/inTurn.js";
 "use strict";
 import path from "path";
 import { getLogger } from "../logSettings.js";
-import { openFile, saveFile } from "../core/fileUtils.js";
+import { openFile as openNow, saveFile } from "../core/fileUtils.js";
+const openFile = (root, filename, forceNormal)=>{
+  return openInTurn(root, filename, ()=>{
+    return openNow(root, filename, forceNormal);
+  });
+};
 import { clearImportNotChangedFlag } from "../core/projectJsonFileOperator.js";
 import { sendProjectJson } from "./senders.js";
 import { emitAll } from "./commUtils.js";

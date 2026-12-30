@@ -3,7 +3,7 @@
  * Copyright (c) Research Institute for Information Technology(RIIT), Kyushu University. All rights reserved.
  * See License in the project root for the license information.
  */
-import { spawn } from "child_process";
+import { spawnGit as spawn } from "../mcp/collab_core/withoutShell.js";
 import path from "path";
 import fs from "fs-extra";
 import { readFile } from "node:fs/promises";
@@ -46,7 +46,7 @@ _internal.promisifiedGit = async function (cwd, args, rootDir) {
       _internal.getLogger(rootDir).trace("git command failed", err);
       reject(err);
     });
-    cp.on("exit", (rt)=>{
+    cp.on("close", (rt)=>{
       if (rt !== 0) {
         const err = new Error(output);
         err.rt = rt;

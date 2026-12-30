@@ -3,9 +3,12 @@
  * Copyright (c) Research Institute for Information Technology(RIIT), Kyushu University. All rights reserved.
  * See License in the project root for the license information.
  */
+import { loginOfPerson } from "../agent_relay/runKeys.js";
+import * as remoteShell from "../mcp/collab_core/remoteShell.js";
 import fs from "fs-extra";
 import path from "path";
 import { getLogger } from "../logSettings.js";
+import { within } from "../mcp/collab_core/runPlaces.js";
 import { rsyncExcludeOptionOfWheelSystemFiles } from "../db/db.js";
 import { getSsh, getSshHostinfo } from "./sshManager.js";
 import { gfpcopy, gfptarExtract } from "./gfarmOperator.js";
@@ -55,7 +58,8 @@ async function deliverFile(src, dst, forceCopy = false) {
  * @returns {string} - shell command to run via ssh.exec
  */
 function _buildDeliverOnRemoteCmd(recipe, cmd) {
-  return `bash -O failglob -c 'BASE="$PWD"; mkdir -p ${recipe.dstRoot} 2>/dev/null; cd ${recipe.srcRoot} || exit 1; ABS_LIST=(); for i in ${recipe.srcName}; do ABS_LIST+=("$PWD/$i"); done; cd "$BASE" && cd ${recipe.dstRoot} || exit 1; RC=0; for a in "\${ABS_LIST[@]}"; do ${cmd} "$a" ${recipe.dstName} || RC=1; done; exit $RC'`;
+  const [srcRoot, dstRoot] = [remoteShell.place(recipe.srcRoot), remoteShell.place(recipe.dstRoot)];
+  return "bash -O failglob -c " + remoteShell.word(`BASE="$PWD"; mkdir -p ${dstRoot} 2>/dev/null; cd ${srcRoot} || exit 1; ABS_LIST=(); for i in ${remoteShell.pattern(recipe.srcName)}; do ABS_LIST+=("$PWD/$i"); done; cd "$BASE" && cd ${dstRoot} || exit 1; RC=0; for a in "\${ABS_LIST[@]}"; do ${cmd} "$a" ${remoteShell.word(recipe.dstName)} || RC=1; done; exit $RC`);
 }
 
 /**
@@ -100,7 +104,8 @@ async function deliverFilesFromRemote(recipe) {
   }
   const ssh = _internal.getSsh(recipe.projectRootDir, recipe.srcRemotehostID);
 
-  await ssh.recv([`${recipe.srcRoot}/${recipe.srcName}`], `${recipe.dstRoot}/${recipe.dstName}`, ["-vv", ...rsyncExcludeOptionOfWheelSystemFiles]);
+  within(recipe.dstRoot, path.join(recipe.dstRoot, recipe.dstName), "replace", true);
+  await ssh.recv([remoteShell.pattern(`${recipe.srcRoot}/${recipe.srcName}`)], `${recipe.dstRoot}/${recipe.dstName}`, ["-vv", ...rsyncExcludeOptionOfWheelSystemFiles]);
   return { type: "copy", src: `${recipe.srcRoot}/${recipe.srcName}`, dst: `${recipe.dstRoot}/${recipe.dstName}` };
 }
 
@@ -114,7 +119,7 @@ async function deliverFilesFromHPCISS(recipe) {
   const ssh = _internal.getSsh(recipe.projectRootDir, recipe.srcRemotehostID);
   const hostinfo = getSshHostinfo(recipe.projectRootDir, recipe.srcRemotehostID);
 
-  const prefix = hostinfo.path ? `-p ${hostinfo.path}` : "";
+  const prefix = hostinfo.path ? `-p ${remoteShell.place(hostinfo.path)}` : "";
   const { output, rt } = await ssh.execAndGetOutput(`mktemp -d ${prefix} WHEEL_TMP_XXXXXXXX`);
   if (rt !== 0) {
     throw new Error("create temporary directory on CSGW failed");
@@ -136,7 +141,7 @@ async function deliverFilesFromHPCISS(recipe) {
   const result = recipe.onSameRemote ? await deliverFilesOnRemote(recipe) : await deliverFilesFromRemote(recipe);
   result.src = `${orgSrcRoot}/${recipe.srcName}`;
   _internal.getLogger(recipe.projectRootDir).debug(`remove remote temp dir ${remoteTempDir}`);
-  await ssh.exec(`rm -fr ${remoteTempDir}`);
+  await ssh.exec(`rm -fr ${remoteShell.place(remoteTempDir)}`);
   return result;
 }
 
@@ -183,6 +188,7 @@ async function deliverFilesRemoteToLocalShared(recipe) {
   const srcPath = path.join(recipe.srcRoot, recipe.srcName);
   const dstPath = path.join(recipe.dstRoot, recipe.dstName);
   logger.debug("create symlink on localhost (remote to localhost via shared storage)", srcPath, "->", dstPath);
+  within(recipe.dstRoot, dstPath, "replace");
   return deliverFile(srcPath, dstPath, recipe.forceCopy);
 }
 
@@ -197,15 +203,15 @@ async function deliverFilesBetweenRemotes(recipe) {
     logger.warn("deliverFilesBetweenRemotes must be called with betweenRemotes flag");
     return null;
   }
-  const srcSsh = _internal.getSsh(recipe.projectRootDir, recipe.srcRemotehostID);
+  const srcSsh = loginOfPerson(_internal.getSsh(recipe.projectRootDir, recipe.srcRemotehostID));
   const dstHostinfo = _internal.getSshHostinfo(recipe.projectRootDir, recipe.dstRemotehostID);
 
   logger.debug("direct remote to remote copy from", recipe.srcRemotehostID, "to", recipe.dstRemotehostID);
 
   const rt = await srcSsh.remoteToRemoteCopy(
-    [`${recipe.srcRoot}/${recipe.srcName}`],
+    [remoteShell.plainPlace(`${recipe.srcRoot}/${recipe.srcName}`, "The file", { wildcards: true })],
     dstHostinfo,
-    `${recipe.dstRoot}/${recipe.dstName}`,
+    remoteShell.plainPlace(`${recipe.dstRoot}/${recipe.dstName}`, "The file"),
     ["-vv", ...rsyncExcludeOptionOfWheelSystemFiles]
   );
   if (rt !== 0) {

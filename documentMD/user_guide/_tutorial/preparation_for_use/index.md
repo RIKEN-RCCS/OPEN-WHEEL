@@ -47,13 +47,7 @@ __OK__ ボタンをクリックして、ダイアログを閉じます。
 
 !["connection test"](img/connection_test.png "connection test")
 
-パスワード入力ダイアログが表示されます。リモートホストに接続するためのパスワードを入力し、 __OK__ ボタンをクリックします。
-この例では、"input __passphrase__ for test" と表示されていますが、これは公開鍵認証を行なうための秘密鍵のパスフレーズを入力する時の表示です。
-パスワード認証を行う場合は、"input __password__ for test" と表示されます。また、最後の __test__ の部分は、
-リモートホスト設定で指定したラベル名が表示されます。
-
-
-!["Input password"](img/input_password.png "Input password")
+WHEELは、パスワードも秘密鍵のパスフレーズも尋ねません。あらかじめ[SSH認証の設定]({{ site.baseurl }}/reference/2_remotehost_screen/ssh_auth/)に従って、鍵を登録してください。
 
 リモートホストへの接続テストが実施され、リモートホスト一覧の __connection test__ 列に結果が表示されます。
 

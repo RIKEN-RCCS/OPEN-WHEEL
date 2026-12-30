@@ -22,20 +22,31 @@ import { port, projectList, keyFilename, certFilename, useHttp, acceptAddress, e
 import { reconcileProjectStates } from "./core/startupReconciliation.js";
 import { onWorkflowScreenConnected } from "./handlers/projectController.js";
 import { getLogger } from "./logSettings.js";
+import { survivesClosedOutput } from "./mcp/closedOutput.js";
 import { registerHandlers } from "./handlers/registerHandlers.js";
+import { registerChangeOrigin } from "./mcp/changeNotice.js";
+import { registerUnfinishedBatch } from "./mcp/unfinishedBatch.js";
+import { registerEditHold } from "./mcp/editHold.js";
+import { registerPersonMessage } from "./mcp/personMessage.js";
 import { baseURL, setSio } from "./core/global.js";
 import { tempdRoot } from "./core/tempd.js";
 import { aboutWheel } from "./core/versionInfo.js";
 import { hasEntry, hasCode, hasRefreshToken, storeCode, acquireAccessToken, getURLtoAcquireCode, getRemotehostIDFromState } from "./core/webAPI.js";
 import checkAllCommands from "./core/commandCheck.js";
 import { applySocketGuards, requireLogin } from "./core/socketAuth.js";
+import { mountLocalOnly } from "./mcp/localOnly.js";
+import { mountPages } from "./mcp/pageScripts.js";
+import { mountAgentRelay } from "./agent_relay/mount.js";
+import { mountMcp } from "./mcp/index.js";
+import { mountMcpTokens } from "./mcp/userTokens.js";
 import { fileURLToPath } from "url";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const SQLiteStore = connectSqlite3(session);
-const secret = "wheel";
+import { randomBytes } from "node:crypto";
+const secret = randomBytes(32).toString("hex");
 const sessionDBFilename = "session.db";
 const sessionDBDir = process.env.WHEEL_SESSION_DB_DIR || path.resolve(__dirname, "db");
 
@@ -43,6 +54,7 @@ const sessionDBDir = process.env.WHEEL_SESSION_DB_DIR || path.resolve(__dirname,
 const logger = getLogger();
 process.on("unhandledRejection", logger.debug.bind(logger));
 process.on("uncaughtException", logger.debug.bind(logger));
+survivesClosedOutput();
 
 //check for essential commands
 if (!await checkAllCommands()) {
@@ -113,6 +125,10 @@ if (enableAuth) {
   socketGuards.push(sessionMiddleware, passport.initialize(), passport.session(), requireLogin);
 }
 applySocketGuards(sio, socketGuards);
+mountLocalOnly(app, baseURL);
+await mountAgentRelay(app, server, baseURL, { enableAuth, useHttp, port: portNumber, acceptAddress });
+mountMcp(app, baseURL, { enableAuth });
+mountMcpTokens(app, baseURL, { enableAuth });
 
 //global socket IO handler
 sio.on("connection", (socket)=>{
@@ -134,24 +150,39 @@ sio.on("connection", (socket)=>{
     const cb = args.pop();
 
     //this must go to trace level(file only, never go to console)
-    logger.debug(`[socketIO API] ${eventName} recieved.`, args);
+    logger.debug(`[socketIO API] ${eventName} received.`);
     //sanity check for ack
     if (typeof cb !== "function") {
       throw new Error("socketIO API must be called with call back function");
     }
   });
   registerHandlers(socket, Siofu);
+  registerChangeOrigin(socket);
+  registerUnfinishedBatch(socket);
+  registerEditHold(socket);
+  registerPersonMessage(socket);
 });
 
 //routing
 const router = express.Router();
+mountPages(router);
 router.use(express.static(path.resolve(__dirname, "public"), { index: false }));
 logger.info(`${tempdRoot} is used as static content directory`);
 logger.info("DEBUG: About to set up static routes...");
-router.use(express.static(path.resolve(tempdRoot, "viewer"), { index: false }));
-router.use(express.static(path.resolve(tempdRoot, "download"), { index: false }));
-router.use(express.static(path.resolve(tempdRoot, "exportProject"), { index: false }));
-router.use("/exportComponent", express.static(path.resolve(tempdRoot, "exportComponent"), { index: false }));
+const filesAfterLogin = (name)=>{
+  const serve = express.static(path.resolve(tempdRoot, name), { index: false });
+  return (req, res, next)=>{
+    if (enableAuth && !req.isAuthenticated()) {
+      next();
+      return;
+    }
+    serve(req, res, next);
+  };
+};
+router.use(filesAfterLogin("viewer"));
+router.use(filesAfterLogin("download"));
+router.use(filesAfterLogin("exportProject"));
+router.use("/exportComponent", filesAfterLogin("exportComponent"));
 logger.info("DEBUG: Static routes configured, setting up web API routes...");
 if (enableWebApi) {
   router.use(asyncHandler(async (req, res, next)=>{
@@ -274,7 +305,7 @@ await reconcileProjectStates(projectList);
 logger.info("Projects checked, about to start server...");
 //Listen on provided port, on all network interfaces.
 logger.info("Starting server on port", portNumber);
-server.listen(portNumber);
+server.listen(portNumber, process.env.WHEEL_LISTEN_ADDRESS);
 server.on("error", onError);
 server.on("listening", onListening);
 process.on("SIGINT", ()=>{

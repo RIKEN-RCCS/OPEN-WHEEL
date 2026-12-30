@@ -19,6 +19,7 @@ import { removeAllLinkFromComponent, removeFileLinksToDescendants } from "./comp
 import { setUploadOndemandOutputFile } from "./componentFiles.js";
 import { getAllComponentIDs } from "./projectJsonFileOperator.js";
 import { isParent } from "./componentUtility.js";
+import { setAside } from "../mcp/collab_core/fileUndo.js";
 
 const _internal = {
   fs,
@@ -91,7 +92,7 @@ export async function removeComponent(projectRootDir, ID) {
   //gitOperator.rm() only remove existing files from git repo if directory is passed
   //so, gitRm and fs.remove must be called in this order
   await _internal.gitRm(projectRootDir, targetDir);
-  await _internal.fs.remove(targetDir);
+  if (!await setAside(projectRootDir, targetDir)) await _internal.fs.remove(targetDir);
   return _internal.removeComponentPath(projectRootDir, descendantsIDs);
 };
 

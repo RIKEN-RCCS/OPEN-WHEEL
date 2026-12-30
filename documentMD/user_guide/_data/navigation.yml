@@ -33,6 +33,8 @@ admin-docs:
     url: /for_admins/how_to_boot/
   - title: バッチシステムの設定
     url: /for_admins/job_scheduler/
+  - title: AIエージェントとの連携
+    url: /for_admins/ai_agent/
   - title: 制約事項
     url: /attention/
 

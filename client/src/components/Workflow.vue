@@ -27,7 +27,7 @@
               v-bind="props"
               class="text-decoration-none text-h5 white--text"
               data-cy="workflow-project_name-text"
-              @click="projectDescription=projectJson?.description;descriptionDialog=true"
+              @click="openDescription"
             >
               {{ projectJson !== null ? projectJson.name : "" }}
             </span>
@@ -43,6 +43,7 @@
         >
           status: {{ projectState }}{{ isReadOnly }}
         </v-btn>
+        <wheel-revision-cue ref="revisionCue" />
         <v-spacer />
         <v-btn
           shaped
@@ -53,6 +54,7 @@
           last updated: {{ projectJson !== null ? projectJson.mtime : "" }}
         </v-btn>
         <v-spacer />
+        <change-notices ref="changeNotices" />
       </template>
       <template #extension>
         <v-btn-toggle
@@ -277,6 +279,7 @@
       @commit="commitFiles"
     />
     <password-dialog
+      v-if="pwJwtServerURL"
       v-model="pwDialog"
       :hostname="pwHostname"
       :mode="pwMode"
@@ -482,6 +485,8 @@
 
 <script>
 "use strict";
+import wheelRevisionCue from "../components/wheelRevisionCue.vue";
+import { startEditHold } from "../lib/editHold.js";
 import { mapState, mapMutations, mapActions, mapGetters } from "vuex";
 import applicationToolBar from "../components/common/applicationToolBar.vue";
 import logScreen from "../components/logScreen.vue";
@@ -497,6 +502,7 @@ import allowedOperations from "../../../common/allowedOperations.js";
 import importWarningDialog from "../components/importWarningDialog.vue";
 import remotehostManager from "../components/remotehost/remotehostManager.vue";
 import textEditorManager from "../components/textEditorManager.vue";
+import changeNotices from "../components/changeNotices.vue";
 
 const debug = Debug("wheel:workflow:main");
 const isAllowed = (state, operation)=>{
@@ -510,9 +516,11 @@ export default {
   name: "Workflow",
   components: {
     logScreen,
+    changeNotices,
     applicationToolBar,
     NavDrawer,
     unsavedFilesDialog,
+    wheelRevisionCue,
     versatileDialog,
     sourceFileUploadDialog,
     importWarningDialog,
@@ -533,6 +541,7 @@ export default {
       pwJwtServerURL: null,
       pwCallback: ()=>{},
       descriptionDialog: false,
+      descriptionSnapshot: null,
       viewerScreenDialog: false,
       projectDescription: "",
       cb: null,
@@ -659,13 +668,22 @@ export default {
         this.$refs.logscreen.onWheelLog(data);
       }
     });
+    onSIO("wheelActivity", (e)=>{
+      this.$refs.revisionCue?.onActivity(e);
+    });
+    onSIO("wheelRevision", (e)=>{
+      this.$refs.revisionCue?.onRevision(e);
+    });
+    startEditHold(this.$store, onSIO);
+    this.$refs.revisionCue?.startMessages(onSIO);
 
     const ID = readCookie("root");
     this.commitRootComponentID(ID);
 
     onSIO("askPassword", (hostname, mode, jwtServerURL, cb)=>{
-      //the remote host manager in remoteHostDialog asks the password by itself (asking here too opened two password dialogs)
-      if (this.remoteHostDialog) {
+      //only the JWT server of Gfarm may ask
+      if (!jwtServerURL) {
+        cb(null);
         return;
       }
       this.pwCallback = (pw)=>{
@@ -693,6 +711,9 @@ export default {
       this.commitComponentTree(componentTree);
     });
     onSIO("showMessage", this.showSnackbar);
+    onSIO("wheelChangeNotice", (notice)=>{
+      return this.$refs.changeNotices?.add(notice);
+    });
     onSIO("logERR", (message)=>{
       const rt = /^\[.*ERROR\].*- *(.*?)$/m.exec(message);
       const output = rt ? rt[1] || rt[0] : message;
@@ -995,14 +1016,29 @@ export default {
         this.dialog = true;
       }
     },
+    openDescription() {
+      SIO.emitGlobal("getProjectJson", this.projectRootDir, (ok, snapshot)=>{
+        if (!ok || !snapshot?.id || !Number.isSafeInteger(snapshot.revision)) {
+          this.showSnackbar({ message: "Could not load the latest description.", timeout: 6000 });
+          return;
+        }
+        this.descriptionSnapshot = { id: snapshot.id, revision: snapshot.revision };
+        this.projectDescription = snapshot.description ?? "";
+        this.descriptionDialog = true;
+      });
+    },
     updateDescription() {
-      SIO.emitGlobal("updateProjectDescription", this.projectRootDir, this.projectDescription, (rt)=>{
-        if (rt) {
-          this.projectJson.description = this.projectDescription;
-          this.projectDescription = "";
+      const snapshot = this.descriptionSnapshot;
+      if (!snapshot) {
+        return;
+      }
+      this.descriptionSnapshot = null;
+      SIO.emitGlobal("updateProjectDescription", this.projectRootDir, this.projectDescription, snapshot, (ok)=>{
+        this.descriptionDialog = false;
+        if (!ok) {
+          this.showSnackbar({ message: "Project changed. Review the latest version before saving again.", timeout: 6000 });
         }
       });
-      this.descriptionDialog = false;
     }
   }
 };

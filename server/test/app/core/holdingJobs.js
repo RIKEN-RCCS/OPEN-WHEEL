@@ -12,7 +12,9 @@ import { EventEmitter } from "events";
 
 //setup test framework
 import * as chai from "chai";
+import sinonChai from "sinon-chai";
 const expect = chai.expect;
+chai.use(sinonChai);
 import sinon from "sinon";
 
 //helper functions
@@ -197,6 +199,19 @@ describe("holding state", function () {
       await resumeHoldingJobs(projectRootDir, "client-1");
       expect(createSsh.calledOnce).to.be.true;
       expect(createSsh.firstCall.args.slice(0, 4)).to.deep.equal([projectRootDir, hostinfo.name, hostinfo, "client-1"]);
+    });
+    it("keeps holding and tells the person while the signer page is not connected", async ()=>{
+      const page = sinon.stub(_internal, "agentRelayPageToOpen").returns("/signer/");
+      const notifyUser = sinon.stub(_internal, "notifyUser");
+      expect(await resumeHoldingJobs(projectRootDir, "client-1")).to.be.null;
+      expect(page.firstCall.args).to.deep.equal(["client-1"]);
+      expect(notifyUser.firstCall.args[1]).to.include("/signer/").and.include("2 件");
+      expect(createSsh.called).to.be.false;
+      expect(await readProjectState()).to.equal("holding");
+      expect(await fs.pathExists(jmFilename)).to.be.true;
+      page.returns(null); //the page is open now, and the screen is opened again
+      await resumeHoldingJobs(projectRootDir, "client-1");
+      expect(await readProjectState()).to.equal("finished");
     });
     it("resumes the monitoring of every job in the file", async ()=>{
       await resumeHoldingJobs(projectRootDir, "client-1");

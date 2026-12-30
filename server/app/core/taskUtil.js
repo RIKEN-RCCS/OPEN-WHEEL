@@ -3,6 +3,8 @@
  * Copyright (c) Research Institute for Information Technology(RIIT), Kyushu University. All rights reserved.
  * See License in the project root for the license information.
  */
+import * as remoteShell from "../mcp/collab_core/remoteShell.js";
+import { stopLocalJob } from "../mcp/collab_core/localJob.js";
 import { getSsh, getSshHostinfo } from "./sshManager.js";
 import { cancel } from "./executerManager.js";
 import { cancelJobStatusCheck } from "./jobManager.js";
@@ -33,7 +35,7 @@ export async function cancelRemoteJob(task) {
   const ssh = _internal.getSsh(task.projectRootDir, task.remotehostID);
   const hostinfo = _internal.getSshHostinfo(task.projectRootDir, task.remotehostID);
   const JS = jobScheduler[hostinfo.jobScheduler];
-  const cancelCmd = `${JS.del} ${task.jobID}`;
+  const cancelCmd = `${JS.del} ${remoteShell.word(task.jobID)}`;
   _internal.getLogger(task.projectRootDir).debug(`cancel job: ${cancelCmd}`);
   const output = [];
   await ssh.exec(cancelCmd, 60, (data)=>{
@@ -61,7 +63,7 @@ _internal.cancelLocalJob = cancelLocalJob;
  */
 export async function killLocalProcess(task) {
   if (task.handler && task.handler.killed === false) {
-    task.handler.kill();
+    stopLocalJob(task.handler);
   }
 }
 _internal.killLocalProcess = killLocalProcess;
@@ -96,7 +98,7 @@ _internal.killTask = killTask;
 export async function cancelDispatchedTasks(tasks) {
   const p = [];
   for (const task of tasks) {
-    if (task.state === "finished" || task.state === "failed" || task.state === "stage-out") {
+    if (["finished", "failed", "unknown", "stage-out"].includes(task.state)) {
       continue;
     }
     const canceled = _internal.cancel(task);

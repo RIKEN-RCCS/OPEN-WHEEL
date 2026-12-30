@@ -5,6 +5,8 @@
  */
 "use strict";
 import { getSio } from "../core/global.js";
+import { declineHeadlessPrompt } from "../mcp/prompts.js";
+import { askUnsavedOnSocket } from "../mcp/unsavedPrompt.js";
 
 /**
  * promised version of socketIO.emit()
@@ -24,6 +26,8 @@ async function emitWithPromise(emit, ...args) {
  * memo room should be projectRootDir or individual client ID
  */
 async function emitAll(room, eventName, ...args) {
+  if (declineHeadlessPrompt(room, eventName, args)) return;
+  if (eventName === "unsavedFiles") return askUnsavedOnSocket(getSio()?.sockets.sockets.get(room), ...args);
   const sio = getSio();
   if (!sio) {
     return false;

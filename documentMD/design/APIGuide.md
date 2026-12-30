@@ -286,8 +286,7 @@ taskStateのデータ形式は以下のとおり。
 #### askPassword(remoteHost, cb)
 - @param {string} remoteHost - パスワードを要求するホスト名
 
-リモートホストへアクセスする時に使うパスワード(またはパスフレーズ)の入力を要求します。
-ユーザが入力したパスワードはcb関数の第一引数としてサーバに渡します。
+現在は使いません。WHEELはSSHの鍵で接続し、パスワードもパスフレーズも要求しません。
 
 
 #### askSourceFilename(id, name, description, filelist)

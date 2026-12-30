@@ -30,8 +30,6 @@ ssh-client-wrapper（SSH/rsync実行）
 Map<projectRootDir, Map<hostID, {
   ssh,       // SSH接続インスタンス（ssh-client-wrapper）
   hostinfo,  // リモートホスト設定オブジェクト
-  pw,        // パスワード
-  ph,        // パスフレーズ
   isStorage  // ストレージコンポーネントとしても使用するか
 }>>
 ```
@@ -40,7 +38,7 @@ Map<projectRootDir, Map<hostID, {
 
 | 関数 | 説明 |
 |------|------|
-| `addSsh(projectRootDir, hostinfo, ssh, pw, ph, isStorage)` | SSH接続をプールに登録する |
+| `addSsh(projectRootDir, hostinfo, ssh, isStorage)` | SSH接続をプールに登録する |
 | `getSsh(projectRootDir, id)` | 接続インスタンスを取得する（未登録時は例外） |
 | `getSshHostinfo(projectRootDir, id)` | ホスト設定情報を取得する |
 | `hasEntry(projectRootDir, id)` | 接続が登録済みか確認する |
@@ -48,7 +46,7 @@ Map<projectRootDir, Map<hostID, {
 ### 接続確立タイミング
 
 SSH接続はプロジェクト実行開始時に確立され、実行終了まで維持される。
-パスワードやパスフレーズが必要な場合は、Socket.IO 経由でクライアントに入力を要求する。
+認証には SSH の鍵だけを使う。パスワードやパスフレーズが必要な接続は、クライアントに入力を要求せず、理由を示して失敗させる（`server/app/mcp/keyLogin.js`）。
 
 ## 3. ファイル転送管理（transferManager.js）
 

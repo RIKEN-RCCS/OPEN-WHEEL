@@ -124,7 +124,7 @@ describe("project list handlers with real files (home screen)", function () {
       const oldDir = await createProject("test_project");
       const id = entryOf(oldDir).id;
       const { result } = await call(onRenameProject, id, "renamed*project", oldDir);
-      expect(result).to.be.an("error");
+      expect(result).to.be.false;
       expect(await fs.pathExists(oldDir)).to.be.true;
       expect(projectList.get(id).path).to.equal(oldDir);
     });

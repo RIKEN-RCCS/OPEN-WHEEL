@@ -202,6 +202,29 @@ describe("componentLinks tests", ()=>{
       expect(srcJson.outputFiles[0].dst).to.deep.include({ dstNode: "dst123", dstName: "input.txt", forceCopy: false });
       expect(dstJson.inputFiles[0].src).to.deep.include({ srcNode: "src123", srcName: "output.txt" });
     });
+
+    //an output file dropped on a component: the client asks for an input file of the same name
+    for (const type of ["task", "for", "foreach", "if", "workflow"]) {
+      for (const pattern of ["*.txt", "out?.txt"]) {
+        it(`should receive "${pattern}" in the directory of a ${type}, not in a file of that name`, async ()=>{
+          getComponentDirStub.withArgs("/path/to/project", "src123", true).resolves("/path/to/src");
+          getComponentDirStub.withArgs("/path/to/project", "dst123", true).resolves("/path/to/dst");
+          const srcJson = { ID: "src123", name: "srcTask", type: "task", outputFiles: [{ name: pattern, dst: [] }] };
+          const dstJson = { ID: "dst123", name: "dst0", type, inputFiles: [] };
+          readComponentJsonStub.withArgs("/path/to/src").resolves(srcJson);
+          readComponentJsonStub.withArgs("/path/to/dst").resolves(dstJson);
+          writeComponentJsonStub.resolves();
+
+          await addFileLink("/path/to/project", "src123", pattern, "dst123", pattern);
+
+          expect(dstJson.inputFiles).to.have.lengthOf(1);
+          expect(dstJson.inputFiles[0].name).to.equal("./");
+          expect(dstJson.inputFiles[0].src).to.deep.include({ srcNode: "src123", srcName: pattern });
+          expect(srcJson.outputFiles[0].dst).to.have.lengthOf(1);
+          expect(srcJson.outputFiles[0].dst[0]).to.include({ dstNode: "dst123", dstName: "./" });
+        });
+      }
+    }
   });
 
   describe("#removeFileLink", ()=>{

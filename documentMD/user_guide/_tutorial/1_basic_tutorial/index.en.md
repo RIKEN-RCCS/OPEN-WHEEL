@@ -214,10 +214,7 @@ Click the __run project__ button (2) to start running the project, just as you w
 
 ![img](./img/save_run_project.png "Run Project")
 
-Since the remote host is specified in this case, a dialog box for entering the password to connect to the remote host is displayed.
-Enter the password for connection using password authentication, or the passphrase set for the private key for connection using public key authentication, and click the __ok__ button.
-
-![img](./img/password_dialog.png "Password Entry Dialog")
+WHEEL logs in with an SSH key and asks for neither a password nor a passphrase. Register the key beforehand: add the public key to the remote host and, if the private key has a passphrase, load it into ssh-agent (see [SSH authentication]({{ site.baseurl }}/reference/2_remotehost_screen/ssh_auth/), in Japanese).
 
 When you open the log screen, the output of the echo command appears in the __output(SSH)__ tab at the end of execution.
 

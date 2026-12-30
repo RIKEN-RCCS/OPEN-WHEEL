@@ -7,7 +7,7 @@
 import { expect } from "chai";
 import sinon from "sinon";
 import os from "os";
-import { getGfarmXattr, setGfarmXattr, _internal } from "../../../app/core/gfarmOperator.js";
+import { checkJWTAgent, getGfarmXattr, setGfarmXattr, _internal } from "../../../app/core/gfarmOperator.js";
 
 //Use an existing directory so the logger can create its log file without errors
 const PROJECT_ROOT = os.tmpdir();
@@ -29,6 +29,35 @@ function makeMockSsh(execAndGetOutputStub) {
     })
   };
 }
+
+describe("#checkJWTAgent", ()=>{
+  afterEach(()=>{
+    sinon.restore();
+  });
+
+  //the texts of jwt-agent --status in the HPCI login manual, in the pieces in which they arrive
+  [
+    [["jwt-agent (pid 43221) is running\n"], true],
+    [["jwt-agent (pid 43221) is run", "ning\n"], true],
+    [["Welcome to this host\n", "jwt-agent (pid 43221) is running\n"], true],
+    [["jwt-agent (pid 42954) is not running? (check /tmp/jwt_user_u2005/jwt-agent.pid)\n"], false],
+    [["jwt-agent is stopped (no /tmp/jwt_user_u2005/jwt-agent.pid)\n"], false],
+    [["jwt-agent is running\n", "jwt-agent is not running\n"], false],
+    [["Welcome to this host\n"], false],
+    [[], false]
+  ].forEach(([pieces, expected])=>{
+    it(`should return ${expected} for ${JSON.stringify(pieces.join(""))}`, async ()=>{
+      const exec = async (_cmd, _timeout, cb)=>{
+        pieces.forEach((piece)=>{
+          cb(piece);
+        });
+        return 0;
+      };
+      sinon.stub(_internal, "getSsh").resolves({ exec });
+      expect(await checkJWTAgent(PROJECT_ROOT, "hostID")).to.equal(expected);
+    });
+  });
+});
 
 describe("#getGfarmXattr", ()=>{
   let execAndGetOutputStub;

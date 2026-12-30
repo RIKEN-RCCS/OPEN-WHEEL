@@ -51,16 +51,14 @@ WHEELは `jwt-agent` コマンドを使用してJWT認証エージェントを�
 
 ```
 1. GFarmコマンド実行前に checkJWTAgent() でエージェントが起動中か確認
-2. 未起動の場合、startJWTAgent() でエージェントを起動
-   - JWTサーバーURL（JWTServerURL）とユーザー（JWTServerUser）を使用
-   - パスフレーズは jwtServerPassphraseManager.js で管理
+2. 未起動の場合、理由を示して失敗させる（requireGfarmAgent()）
+   - jwt-agent は、利用者がリモートホスト上で起動する
 3. GFarmコマンドを実行
 ```
 
 ### パスフレーズ管理
 
-`jwtServerPassphraseManager.js` がJWTサーバーへのパスフレーズを管理する。
-パスフレーズが必要な場合はSocket.IO経由でユーザーに入力を要求する。
+WHEELは、JWTサーバーのパスフレーズを要求せず、保持もしない。
 
 ## 5. GFarm操作関数（gfarmOperator.js）
 

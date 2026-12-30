@@ -51,9 +51,7 @@ Click the __TEST__ button in the __connection test__ column to test the connecti
 
 !["connection test"](img/connection_test.png "connection test")
 
-The password entry dialog appears. Enter the password to connect to the remote host and click the __OK__ button.
-
-!["Input password"](img/input_password.png "Input password")
+WHEEL logs in with an SSH key and asks for neither a password nor a passphrase. Register the key beforehand: add the public key to the remote host and, if the private key has a passphrase, load it into ssh-agent (see [SSH authentication]({{ site.baseurl }}/reference/2_remotehost_screen/ssh_auth/), in Japanese).
 
 The connection to the remote host is tested and the results are displayed in the __connection test__ column of the remote host list.
 

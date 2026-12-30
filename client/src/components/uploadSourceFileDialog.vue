@@ -27,6 +27,7 @@
 import { mapState } from "vuex";
 import versatileDialog from "../components/versatileDialog.vue";
 import SIO from "../lib/socketIOWrapper.js";
+import { probeSourceInput, handleSourceInput } from "../lib/sourceInput.js";
 
 export default {
   name: "SourceFileUploadDialog",
@@ -84,10 +85,12 @@ export default {
   mounted: function () {
     this.$nextTick().then(()=>{
       SIO.onGlobal("askUploadSourceFile", this.onAskUploadSourceFile);
+      SIO.onGlobal("probeSourceInputV1", probeSourceInput);
     });
   },
   beforeUnmount() {
     SIO.off("askUploadSourceFile", this.onAskUploadSourceFile);
+    SIO.off("probeSourceInputV1", probeSourceInput);
   },
   methods: {
 
@@ -98,7 +101,8 @@ export default {
      * @param {string} description - Description text
      * @param {Function} cb - Callback to invoke with upload result
      */
-    onAskUploadSourceFile(ID, name, description, cb) {
+    onAskUploadSourceFile: handleSourceInput,
+    openSourceDialog(ID, name, description, cb) {
       this.uploadSourceFileDialogTitle = `upload source file for ${name}`;
       this.ID = ID;
       this.uploadedFilename = null;
@@ -116,6 +120,7 @@ export default {
       const componentDir = this.componentPath[this.ID];
       for (const file of event.files) {
         file.meta.currentDir = componentDir;
+        file.meta.sourceRequest = this.sourceRequest;
         file.meta.orgName = "UPLOAD_ONDEMAND";
         file.meta.projectRootDir = this.projectRootDir;
         file.meta.componentDir = componentDir;

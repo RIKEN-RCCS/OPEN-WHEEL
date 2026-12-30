@@ -39,6 +39,13 @@ describe("UT for taskUtil class", function () {
       expect(tasks[1].state).to.equal("failed");
       expect(tasks[2].state).to.equal("stage-out");
     });
+    it("should keep the state of a task whose outcome is unknown", async ()=>{
+      const tasks = [{ state: "unknown" }];
+      await cancelDispatchedTasks(tasks);
+      sinon.assert.notCalled(cancelStub);
+      sinon.assert.notCalled(killTaskStub);
+      expect(tasks[0].state).to.equal("unknown");
+    });
     it("should cancel tasks that are not finished or failed", async ()=>{
       const tasks = [
         { state: "running", projectRootDir: "/test/project", remotehostID: "localhost" },

@@ -131,7 +131,7 @@ describe("UT for executerManager class", function () {
     });
     it("should handle environment variables with special characters", function () {
       const task = { env: { SPECIAL: "value with spaces" } };
-      expect(makeEnv(task)).to.equal("env SPECIAL=value with spaces");
+      expect(makeEnv(task)).to.equal("env SPECIAL='value with spaces'");
     });
   });
   describe("makeQueueOpt", function () {

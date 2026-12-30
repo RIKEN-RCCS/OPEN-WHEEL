@@ -39,13 +39,6 @@
         />
       </template>
     </v-data-table>
-    <password-dialog
-      v-model="pwDialog"
-      :hostname="pwHostname"
-      :mode="pwMode"
-      @password="pwCallback"
-      @cancel="pwCallback(null)"
-    />
     <remove-confirm-dialog
       v-model="rmDialog"
       :title="removeConfirmMessage"
@@ -70,14 +63,12 @@ const debug = Debug("wheel:remotehost:manager");
 import SIO from "../../lib/socketIOWrapper.js";
 import actionRow from "../../components/common/actionRow.vue";
 import removeConfirmDialog from "../../components/common/removeConfirmDialog.vue";
-import passwordDialog from "../../components/common/passwordDialog.vue";
 import addNewHostDialog from "../../components/remotehost/addNewHostDialog.vue";
 
 export default {
   name: "RemotehostManager",
   components: {
     actionRow,
-    passwordDialog,
     removeConfirmDialog,
     addNewHostDialog
   },
@@ -89,10 +80,6 @@ export default {
   },
   data: ()=>{
     return {
-      pwDialog: false,
-      pwCallback: null,
-      pwHostname: "",
-      pwMode: "",
       rmDialog: false,
       newHostDialog: false,
       headers: [
@@ -128,7 +115,6 @@ export default {
     this.fetchData();
   },
   beforeUnmount() {
-    SIO.off("askPassword", this.onAskPassword);
     SIO.off("logERR", this.onLogErr);
   },
   methods: {
@@ -160,24 +146,8 @@ export default {
       });
     },
     setupSocketHandlers() {
-      SIO.onGlobal("askPassword", this.onAskPassword);
+      //SSH never asks for a password or passphrase
       SIO.onGlobal("logERR", this.onLogErr);
-    },
-
-    /**
-     * Handle askPassword event from server.
-     * @param {string} hostname - Remote host name
-     * @param {string} mode - Authentication mode
-     * @param {string} jwtServerURL - JWT server URL
-     * @param {Function} cb - Callback to invoke with entered password
-     */
-    onAskPassword(hostname, mode, jwtServerURL, cb) {
-      this.pwCallback = (pw)=>{
-        cb(pw);
-      };
-      this.pwMode = mode;
-      this.pwHostname = hostname;
-      this.pwDialog = true;
     },
 
     /**
@@ -294,7 +264,6 @@ export default {
           }
         }
 
-        this.pwDialog = false;
         this.testing = null;
       });
     }

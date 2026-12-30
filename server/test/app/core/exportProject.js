@@ -100,4 +100,13 @@ describe("#export project", function () {
     const projectJsonAfter = await fs.readJson(path.join(extractDir, projectJsonFilename));
     expect(projectJsonAfter.exportInfo.exporter).to.deep.equal({ name: "exporter", mail: "exporter@example.com", memo: "memo of the export" });
   });
+  it("should mark the exported project as not changed, and leave the original one as it is", async ()=>{
+    const original = await fs.readJson(path.join(projectRootDir, projectJsonFilename));
+    const url = await exportProject(projectRootDir);
+    await fs.ensureDir(extractDir);
+    const archiveFilename = path.join(tmpDir, "exportProject", url);
+    await exec(`tar xfz ${archiveFilename} -C ${extractDir} --strip 1`);
+    expect((await fs.readJson(path.join(extractDir, projectJsonFilename))).exportInfo.notChanged).to.be.true;
+    expect(await fs.readJson(path.join(projectRootDir, projectJsonFilename))).to.deep.equal(original);
+  });
 });

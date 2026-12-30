@@ -3,6 +3,9 @@
  * Copyright (c) Research Institute for Information Technology(RIIT), Kyushu University. All rights reserved.
  * See License in the project root for the license information.
  */
+import { flushEditorSaves, keepsWaitingEdits } from "../mcp/personWork.js";
+import { fileLinksOf, linksOf } from "../mcp/linkEdits.js";
+import { AsyncResource } from "node:async_hooks";
 import path from "path";
 import SBS from "simple-batch-system";
 import { getLogger, notifyUser } from "../logSettings.js";
@@ -40,6 +43,9 @@ import { sendWorkflow, sendProjectJson, sendComponentTree } from "./senders.js";
 import { convertPathSep } from "../core/pathUtils.js";
 import { updateComponent, updateComponentPos } from "../core/updateComponent.js";
 import { flushPendingSaves } from "./rapid.js";
+import { allowedFromScreen, currentSocket } from "../mcp/editHold.js";
+import { assertEditable } from "../mcp/editable.js";
+import { bumpRevision } from "../mcp/revision.js";
 
 /**@type {Map<string, SBS>} */
 const projectEditQueues = new Map();
@@ -64,9 +70,16 @@ function getProjectEditQueue(projectRootDir) {
  * @returns {Promise} resolves or rejects with the result of fn
  */
 function enqueueProjectOperation(projectRootDir, fn) {
-  return getProjectEditQueue(projectRootDir).qsubAndWait({ exec: fn });
+  return getProjectEditQueue(projectRootDir).qsubAndWait({ exec: AsyncResource.bind(fn) });
 }
-export { enqueueProjectOperation };
+import { answeredEdit } from "../mcp/answeredEdit.js";
+
+function enqueueAnsweredEdit(projectRootDir, fn) {
+  return answeredEdit((exec)=>{
+    return enqueueProjectOperation(projectRootDir, exec);
+  }, fn);
+}
+export { enqueueAnsweredEdit as enqueueProjectOperation };
 
 /**
  * Stop accepting new edit operations and wait for any in-flight operation to
@@ -106,6 +119,7 @@ export function startProjectEdits(projectRootDir) {
  * @returns {Promise<void>} resolves once all in-flight operations have finished
  */
 export async function clearProjectEdits(projectRootDir) {
+  if (keepsWaitingEdits(projectRootDir)) return;
   const queue = getProjectEditQueue(projectRootDir);
   queue.stop();
   const runningIds = queue.getRunning();
@@ -118,7 +132,9 @@ export async function clearProjectEdits(projectRootDir) {
 async function generalHandler(func, funcname, projectRootDir, parentID, needSendProjectJson, cb) {
   return enqueueProjectOperation(projectRootDir, async ()=>{
     try {
+      await assertEditable(projectRootDir);
       const rt = await func();
+      bumpRevision(projectRootDir, funcname, func.editDetail ?? null);
       //this edit may be the first one since the project was imported - if so, the
       //imported-project warning must not keep reappearing on every subsequent load
       const justUnflaggedImport = await clearImportNotChangedFlag(projectRootDir);
@@ -135,35 +151,35 @@ async function generalHandler(func, funcname, projectRootDir, parentID, needSend
   });
 }
 export async function onAddInputFile(projectRootDir, ID, name, parentID, cb) {
-  return generalHandler(addInputFile.bind(null, projectRootDir, ID, name), "addInputFile", projectRootDir, parentID, true, cb);
+  return generalHandler(Object.assign(addInputFile.bind(null, projectRootDir, ID, name), { editDetail: { ID, name } }), "addInputFile", projectRootDir, parentID, true, cb);
 }
 
 export async function onAddOutputFile(projectRootDir, ID, name, parentID, cb) {
-  return generalHandler(addOutputFile.bind(null, projectRootDir, ID, name), "addOutputFile", projectRootDir, parentID, true, cb);
+  return generalHandler(Object.assign(addOutputFile.bind(null, projectRootDir, ID, name), { editDetail: { ID, name } }), "addOutputFile", projectRootDir, parentID, true, cb);
 }
 
 export async function onRemoveInputFile(projectRootDir, ID, name, parentID, cb) {
-  return generalHandler(removeInputFile.bind(null, projectRootDir, ID, name), "removeInputFile", projectRootDir, parentID, true, cb);
+  return generalHandler(Object.assign(removeInputFile.bind(null, projectRootDir, ID, name), { editDetail: { ID, name } }), "removeInputFile", projectRootDir, parentID, true, cb);
 }
 
 export async function onRemoveOutputFile(projectRootDir, ID, name, parentID, cb) {
-  return generalHandler(removeOutputFile.bind(null, projectRootDir, ID, name), "removeOutputFile", projectRootDir, parentID, true, cb);
+  return generalHandler(Object.assign(removeOutputFile.bind(null, projectRootDir, ID, name), { editDetail: { ID, name } }), "removeOutputFile", projectRootDir, parentID, true, cb);
 }
 
 export async function onRenameInputFile(projectRootDir, ID, index, newName, parentID, cb) {
-  return generalHandler(renameInputFile.bind(null, projectRootDir, ID, index, newName), "renameInputFile", projectRootDir, parentID, true, cb);
+  return generalHandler(Object.assign(renameInputFile.bind(null, projectRootDir, ID, index, newName), { editDetail: { ID, newName } }), "renameInputFile", projectRootDir, parentID, true, cb);
 }
 
 export async function onToggleInputFileMandatory(projectRootDir, ID, index, mandatory, parentID, cb) {
-  return generalHandler(toggleInputFileMandatory.bind(null, projectRootDir, ID, index, mandatory), "toggleInputFileMandatory", projectRootDir, parentID, true, cb);
+  return generalHandler(Object.assign(toggleInputFileMandatory.bind(null, projectRootDir, ID, index, mandatory), { editDetail: { ID } }), "toggleInputFileMandatory", projectRootDir, parentID, true, cb);
 }
 
 export async function onToggleOutputFileForceCopy(projectRootDir, ID, srcName, dstNode, dstName, forceCopy, parentID, cb) {
-  return generalHandler(toggleOutputFileForceCopy.bind(null, projectRootDir, ID, srcName, dstNode, dstName, forceCopy), "toggleOutputFileForceCopy", projectRootDir, parentID, true, cb);
+  return generalHandler(Object.assign(toggleOutputFileForceCopy.bind(null, projectRootDir, ID, srcName, dstNode, dstName, forceCopy), { editDetail: { ID, srcName, dstNode, dstName } }), "toggleOutputFileForceCopy", projectRootDir, parentID, true, cb);
 }
 
 export async function onRenameOutputFile(projectRootDir, ID, index, newName, parentID, cb) {
-  return generalHandler(renameOutputFile.bind(null, projectRootDir, ID, index, newName), "renameOutputFile", projectRootDir, parentID, true, cb);
+  return generalHandler(Object.assign(renameOutputFile.bind(null, projectRootDir, ID, index, newName), { editDetail: { ID, newName } }), "renameOutputFile", projectRootDir, parentID, true, cb);
 }
 
 /**
@@ -178,6 +194,7 @@ export async function onRenameOutputFile(projectRootDir, ID, index, newName, par
  * @returns {Promise<void>} - resolves when the update is done
  */
 export async function onUpdateComponent(projectRootDir, ID, updated, parentID, cb) {
+  if (!await allowedFromScreen(projectRootDir, currentSocket(), [{ op: "update_component", id: ID }], cb)) return;
   const func = async ()=>{
     const componentDir = await getComponentDir(projectRootDir, ID, true);
     if (typeof updated.name === "string" && path.basename(componentDir) !== updated.name) {
@@ -185,37 +202,48 @@ export async function onUpdateComponent(projectRootDir, ID, updated, parentID, c
     }
     return updateComponent(projectRootDir, ID, updated);
   };
-  return generalHandler(func, "updateComponent", projectRootDir, parentID, false, cb);
+  return generalHandler(Object.assign(func, { editDetail: { ID } }), "updateComponent", projectRootDir, parentID, false, cb);
 }
 export async function onUpdateComponentPos(projectRootDir, ID, pos, parentID, cb) {
-  return generalHandler(updateComponentPos.bind(null, projectRootDir, ID, pos), "updateComponentPos", projectRootDir, parentID, false, cb);
+  return generalHandler(Object.assign(updateComponentPos.bind(null, projectRootDir, ID, pos), { editDetail: { ID } }), "updateComponentPos", projectRootDir, parentID, false, cb);
 }
 export async function onCreateNode(projectRootDir, request, parentID, cb) {
   return generalHandler(createNewComponent.bind(null, projectRootDir, convertPathSep(request.path), request.type, request.pos), "createNewComponent", projectRootDir, parentID, true, cb);
 }
 export async function onRemoveNode(projectRootDir, ID, parentID, cb) {
-  return generalHandler(removeComponent.bind(null, projectRootDir, ID), "removeComponent", projectRootDir, parentID, true, cb);
+  if (!await allowedFromScreen(projectRootDir, currentSocket(), [{ op: "remove_component", id: ID }], cb)) return;
+  return generalHandler(Object.assign(removeComponent.bind(null, projectRootDir, ID), { editDetail: { ID } }), "removeComponent", projectRootDir, parentID, true, cb);
 }
 export async function onAddLink(projectRootDir, src, dst, isElse, parentID, cb) {
-  return generalHandler(addLink.bind(null, projectRootDir, src, dst, isElse), "addLink", projectRootDir, parentID, false, cb);
+  return generalHandler(Object.assign(addLink.bind(null, projectRootDir, src, dst, isElse), { editDetail: { src, dst, isElse } }), "addLink", projectRootDir, parentID, false, cb);
 }
 export async function onRemoveLink(projectRootDir, src, dst, isElse, parentID, cb) {
-  return generalHandler(removeLink.bind(null, projectRootDir, src, dst, isElse), "removeLink", projectRootDir, parentID, false, cb);
+  return generalHandler(Object.assign(removeLink.bind(null, projectRootDir, src, dst, isElse), { editDetail: { src, dst, isElse } }), "removeLink", projectRootDir, parentID, false, cb);
 }
 export async function onRemoveAllLink(projectRootDir, componentID, parentID, cb) {
-  return generalHandler(removeAllLink.bind(null, projectRootDir, componentID), "removeAllLink", projectRootDir, parentID, false, cb);
+  const editDetail = { componentID };
+  const func = async ()=>{
+    editDetail.removed = await linksOf(projectRootDir, componentID);
+    return removeAllLink(projectRootDir, componentID);
+  };
+  return generalHandler(Object.assign(func, { editDetail }), "removeAllLink", projectRootDir, parentID, false, cb);
 }
 export async function onAddFileLink(projectRootDir, srcNode, srcName, dstNode, dstName, parentID, cb) {
-  return generalHandler(addFileLink.bind(null, projectRootDir, srcNode, srcName, dstNode, dstName), "addFileLink", projectRootDir, parentID, false, cb);
+  return generalHandler(Object.assign(addFileLink.bind(null, projectRootDir, srcNode, srcName, dstNode, dstName), { editDetail: { srcNode, srcName, dstNode, dstName } }), "addFileLink", projectRootDir, parentID, false, cb);
 }
 export async function onRemoveFileLink(projectRootDir, srcNode, srcName, dstNode, dstName, parentID, cb) {
-  return generalHandler(removeFileLink.bind(null, projectRootDir, srcNode, srcName, dstNode, dstName), "removeFileLink", projectRootDir, parentID, false, cb);
+  return generalHandler(Object.assign(removeFileLink.bind(null, projectRootDir, srcNode, srcName, dstNode, dstName), { editDetail: { srcNode, srcName, dstNode, dstName } }), "removeFileLink", projectRootDir, parentID, false, cb);
 }
 export async function onRemoveAllFileLink(projectRootDir, componentID, inputFileName, fromChildren, parentID, cb) {
-  return generalHandler(removeAllFileLink.bind(null, projectRootDir, componentID, inputFileName, fromChildren), "removeFileLink", projectRootDir, parentID, false, cb);
+  const editDetail = { componentID };
+  const func = async ()=>{
+    editDetail.removed = await fileLinksOf(projectRootDir, componentID, inputFileName, fromChildren);
+    return removeAllFileLink(projectRootDir, componentID, inputFileName, fromChildren);
+  };
+  return generalHandler(Object.assign(func, { editDetail }), "removeFileLink", projectRootDir, parentID, false, cb);
 }
 export async function onUpdateEnv(projectRootDir, ID, newEnv, parentID, cb) {
-  return generalHandler(replaceEnv.bind(null, projectRootDir, ID, newEnv), "updateEnv", projectRootDir, parentID, true, cb);
+  return generalHandler(Object.assign(replaceEnv.bind(null, projectRootDir, ID, newEnv), { editDetail: { ID } }), "updateEnv", projectRootDir, parentID, true, cb);
 }
 export async function onGetEnv(projectRootDir, ID, cb) {
   try {
@@ -241,5 +269,8 @@ export async function onGetWebhook(projectRootDir, ID, cb) {
 }
 
 export async function onPasteComponent(projectRootDir, copyInfo, targetParentID, pos, cb) {
-  return generalHandler(pasteComponent.bind(null, projectRootDir, copyInfo, targetParentID, pos), "pasteComponent", projectRootDir, targetParentID, true, cb);
+  return generalHandler(async ()=>{
+    await flushEditorSaves(projectRootDir);
+    return pasteComponent(projectRootDir, copyInfo, targetParentID, pos);
+  }, "pasteComponent", projectRootDir, targetParentID, true, cb);
 }

@@ -144,6 +144,39 @@ test.describe("clean a component with unsaved files", ()=>{
   });
 });
 
+test("cleaning a component while its panel is open brings the saved values back", async ({ page, wheel })=>{
+  const project = await wheel.createProject("clean");
+  await openProject(page, project.path);
+  await dropComponent(page, "task", { x: 450, y: 150 }, "task0");
+  await openProperty(page, "task0");
+  const description = page.locator("[data-cy=\"component_property-description-textarea\"] textarea").first();
+  await description.fill("saved description");
+  await createFileWithContent(page, "run.sh", "#!/bin/bash\necho done\n");
+  await selectValue(page, "component_property-script-autocomplete", "run.sh");
+  await closeProperty(page);
+  await saveAndRun(page);
+  await expect(projectState(page)).toContainText("finished", { timeout: 60000 });
+
+  await openProperty(page, "task0");
+  await expect(description).toHaveValue("saved description");
+  await description.fill("edited, but not saved");
+  //clean from the graph without closing the panel
+  await component(page, "task0").locator("[data-cy=\"text-title\"]", { hasText: /^\s*task0\s*$/ })
+    .click({ button: "right" });
+  await page.locator("svg#component-graph-svg g > text", { hasText: /^\s*clean\s*$/ }).click();
+  //the dialog is shown only if there are unsaved files
+  const discard = page.getByRole("button", { name: "discard all changes" });
+  await expect.poll(async ()=>{
+    if (await discard.isVisible()) {
+      await discard.click();
+    }
+    return (await wheel.getWorkflow(project)).descendants.map((e)=>{
+      return e.state;
+    });
+  }).toEqual(["not-started"]);
+  await expect(description).toHaveValue("saved description");
+});
+
 test("a page which does not exist is answered with 404", async ({ request })=>{
   const res = await request.get("./no_such_page");
   expect(res.status()).toBe(404);

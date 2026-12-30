@@ -3,6 +3,7 @@
  * Copyright (c) Research Institute for Information Technology(RIIT), Kyushu University. All rights reserved.
  * See License in the project root for the license information.
  */
+import { settleState, trackWrite } from "../mcp/stopWrites.js";
 import path from "path";
 import fs from "fs-extra";
 import { componentJsonFilename, projectJsonFilename } from "../db/db.js";
@@ -72,12 +73,13 @@ async function getComponentRelativePathFromAnotherComponent(projectRootDir, srcC
  */
 async function writeComponentJson(projectRootDir, componentDir, component, doNotAdd = false) {
   const filename = path.join(componentDir, componentJsonFilename);
-  await _internal.fs.writeJson(filename, component, { spaces: 4, replacer: componentJsonReplacer });
+  settleState(projectRootDir, componentDir, component);
+  await trackWrite(projectRootDir, _internal.fs.writeJson(filename, component, { spaces: 4, replacer: componentJsonReplacer }));
 
   if (doNotAdd) {
     return;
   }
-  return _internal.gitAdd(projectRootDir, filename);
+  return trackWrite(projectRootDir, _internal.gitAdd(projectRootDir, filename));
 }
 _internal.writeComponentJson = writeComponentJson;
 

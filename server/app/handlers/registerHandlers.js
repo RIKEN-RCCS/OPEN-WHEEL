@@ -5,10 +5,14 @@
  */
 import { onCreateNewFile, onCreateNewDir, onGetFileList, onGetSNDContents, onRenameFile, onCommitFiles, onRemoveFile, onUploadFileSaved, onDownload, onRemoveDownloadFile, onDownloadFullLog } from "./fileManager.js";
 import { onUploadFileSaved2 } from "./fileManager2.js";
+import { receiveChatFile } from "../mcp/personMessage.js";
 import { onTryToConnect, onTryToConnectById } from "./tryToConnect.js";
 import { onAddProject, onGetProjectList, onRenameProject, onReorderProjectList, onRemoveProjectsFromList, onRemoveProjects } from "./projectList.js";
 import { onGetProjectJson, onGetWorkflow, onProjectOperation, onUpdateProjectDescription, onUpdateProjectROStatus, onCleanComponent } from "./projectController.js";
-import { onSaveFile, onOpenFile } from "./rapid.js";
+import { onOpenFile } from "./rapid.js";
+import { saveEditorFile as onSaveFile } from "../mcp/editorSave.js";
+import { sourceInput } from "../mcp/sourceInput.js";
+import { fileManagerEdit } from "../mcp/fileManagerEdit.js";
 import { onAddHost, onCopyHost, onGetHostList, onUpdateHost, onRemoveHost } from "./remoteHost.js";
 import { onGetJobSchedulerList, onGetJobSchedulerLabelList } from "./jobScheduler.js";
 import { validateComponents } from "../core/validateComponents.js";
@@ -122,6 +126,8 @@ const registerHandlers = (socket, Siofu)=>{
     getLogger(projectRootDir).debug("upload request recieved", event.file.name);
   });
   uploader.on("saved", async (event)=>{
+    if (event.file.meta.sourceRequest !== undefined) return sourceInput.receive(socket, event.file);
+    if (event.file.meta.chatFile !== undefined) return receiveChatFile(event, socket, onUploadFileSaved);
     //Handle component import uploads specially
     if (event.file.meta.isComponentImport) {
       if (!event.file.success) {
@@ -157,18 +163,18 @@ const registerHandlers = (socket, Siofu)=>{
     notifyUser(projectRootDir, "file upload failed", event.file && event.file.name, event.error);
   });
   //create
-  socket.on("createNewFile", onCreateNewFile);
-  socket.on("createNewDir", onCreateNewDir);
+  socket.on("createNewFile", fileManagerEdit("createNewFile", onCreateNewFile, null));
+  socket.on("createNewDir", fileManagerEdit("createNewDir", onCreateNewDir, null));
   //read
   socket.on("getFileList", onGetFileList);
   socket.on("getSNDContents", onGetSNDContents);
   socket.on("download", onDownload);
   socket.on("downloadFullLog", onDownloadFullLog);
   //update
-  socket.on("renameFile", onRenameFile);
-  socket.on("commitFiles", onCommitFiles);
+  socket.on("renameFile", fileManagerEdit("renameFile", onRenameFile, false));
+  socket.on("commitFiles", fileManagerEdit("commitFiles", onCommitFiles, false));
   //delete
-  socket.on("removeFile", onRemoveFile);
+  socket.on("removeFile", fileManagerEdit("removeFile", onRemoveFile, false));
   socket.on("removeDownloadFile", onRemoveDownloadFile);
   //
   //rapid (to be merged with filemanager handlers)
