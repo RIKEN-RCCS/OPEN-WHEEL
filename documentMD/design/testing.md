@@ -212,7 +212,7 @@ playwright : test/compose.yml の wheel、wheel_release_test_server、wheel_auth
 ```
 トリガー: main への PR
 呼び出すもの: run_test.yml、run_test_windows.yml、run_client_and_e2e_test.yml
-カバレッジ: T1(c8)、T2、T4 をそれぞれ測り、実行されない行か分岐の数が base より増えたら失敗する
+カバレッジ: T1(c8、サーバ)、T2、T3 と T4 のクライアント(合算)をそれぞれ測り、実行されない行か分岐の数が base より増えたら失敗する
 マージの可否: ci-ok(すべてのジョブが成功したときだけ成功する)
 ```
 
