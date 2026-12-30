@@ -39,6 +39,10 @@ export async function setComponentStateR(projectRootDir, dir, state, doNotAdd = 
           return true;
         }
         component.state = state;
+        if (state === "not-started") {
+          //the result of the condition of if/break/continue belongs to the last evaluation
+          delete component.conditionResult;
+        }
         const componentDir = path.dirname(filename);
         return _internal.writeComponentJson(projectRootDir, componentDir, component, doNotAdd);
       });

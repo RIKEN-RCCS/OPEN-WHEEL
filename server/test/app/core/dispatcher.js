@@ -929,6 +929,104 @@ describe("UT for Dispatcher class", function () {
       expect(validate(ps0Json)).to.be.true;
     });
   });
+  describe("unknown in an instance of a loop or PS (unknown was not passed to the loop or PS)", ()=>{
+    let originalStart;
+
+    /**
+     * make the dispatchers of the given instance directories return "unknown", as when a task inside
+     * became unknown; the other dispatchers run as usual
+     * @param {string[]} unknownInstances - names of the instance directories
+     */
+    function stubInstanceState(unknownInstances) {
+      originalStart = Dispatcher.prototype.start;
+      sinon.stub(Dispatcher.prototype, "start").callsFake(function () {
+        if (unknownInstances.includes(path.basename(this.cwfDir))) {
+          return Promise.resolve("unknown");
+        }
+        return originalStart.call(this);
+      });
+    }
+    afterEach(()=>{
+      sinon.restore();
+    });
+    it("should make the for loop and the project unknown when one of the instances is unknown", async ()=>{
+      const for0 = await createNewComponent(projectRootDir, projectRootDir, "for", { x: 10, y: 10 });
+      await updateComponentProperty(projectRootDir, for0.ID, "start", 0);
+      await updateComponentProperty(projectRootDir, for0.ID, "end", 2);
+      await updateComponentProperty(projectRootDir, for0.ID, "step", 1);
+      projectJson = await fs.readJson(path.resolve(projectRootDir, projectJsonFilename));
+      stubInstanceState([`${for0.name}_1`]);
+      const DP = new Dispatcher(projectRootDir, rootWF.ID, projectRootDir, "dummy start time", projectJson.componentPath, {}, "");
+      expect(await DP.start()).to.equal("unknown");
+      const for0Json = await fs.readJson(path.resolve(projectRootDir, for0.name, componentJsonFilename));
+      expect(for0Json.state).to.equal("unknown");
+      expect(for0Json.numFinished).to.equal(2);
+      expect(for0Json.numFailed).to.equal(1);
+    });
+    it("should make the for loop unknown, not failed, when one instance is failed and another is unknown", async ()=>{
+      const for0 = await createNewComponent(projectRootDir, projectRootDir, "for", { x: 10, y: 10 });
+      await updateComponentProperty(projectRootDir, for0.ID, "start", 0);
+      await updateComponentProperty(projectRootDir, for0.ID, "end", 1);
+      await updateComponentProperty(projectRootDir, for0.ID, "step", 1);
+      projectJson = await fs.readJson(path.resolve(projectRootDir, projectJsonFilename));
+      originalStart = Dispatcher.prototype.start;
+      sinon.stub(Dispatcher.prototype, "start").callsFake(function () {
+        const name = path.basename(this.cwfDir);
+        if (name === `${for0.name}_0`) {
+          return Promise.resolve("failed");
+        }
+        if (name === `${for0.name}_1`) {
+          return Promise.resolve("unknown");
+        }
+        return originalStart.call(this);
+      });
+      const DP = new Dispatcher(projectRootDir, rootWF.ID, projectRootDir, "dummy start time", projectJson.componentPath, {}, "");
+      expect(await DP.start()).to.equal("unknown");
+      const for0Json = await fs.readJson(path.resolve(projectRootDir, for0.name, componentJsonFilename));
+      expect(for0Json.state).to.equal("unknown");
+    });
+    it("should make the for loop finished when it is re-run after a failed instance and every trip succeeds (it stayed failed)", async ()=>{
+      const for0 = await createNewComponent(projectRootDir, projectRootDir, "for", { x: 10, y: 10 });
+      await updateComponentProperty(projectRootDir, for0.ID, "start", 0);
+      await updateComponentProperty(projectRootDir, for0.ID, "end", 1);
+      await updateComponentProperty(projectRootDir, for0.ID, "step", 1);
+      projectJson = await fs.readJson(path.resolve(projectRootDir, projectJsonFilename));
+      originalStart = Dispatcher.prototype.start;
+      let failFirstTrip = true;
+      sinon.stub(Dispatcher.prototype, "start").callsFake(function () {
+        if (failFirstTrip && path.basename(this.cwfDir) === `${for0.name}_0`) {
+          return Promise.resolve("failed");
+        }
+        return originalStart.call(this);
+      });
+      const DP = new Dispatcher(projectRootDir, rootWF.ID, projectRootDir, "dummy start time", projectJson.componentPath, {}, "");
+      expect(await DP.start()).to.equal("failed");
+      failFirstTrip = false;
+      const DP2 = new Dispatcher(projectRootDir, rootWF.ID, projectRootDir, "dummy start time", projectJson.componentPath, {}, "");
+      expect(await DP2.start()).to.equal("finished");
+      const for0Json = await fs.readJson(path.resolve(projectRootDir, for0.name, componentJsonFilename));
+      expect(for0Json.state).to.equal("finished");
+      expect(for0Json.numFailed).to.equal(0);
+    });
+    it("should make the PS and the project unknown when one of the instances is unknown", async ()=>{
+      const PS0 = await createNewComponent(projectRootDir, projectRootDir, "PS", { x: 10, y: 10 });
+      await updateComponentProperty(projectRootDir, PS0.ID, "parameterFile", "input.txt.json");
+      await fs.outputFile(path.join(projectRootDir, PS0.name, "input.txt"), "%%KEYWORD1%%");
+      await fs.writeJson(path.join(projectRootDir, PS0.name, "input.txt.json"), {
+        version: 2,
+        target_file: "input.txt",
+        target_param: [{ target: "hoge", keyword: "KEYWORD1", type: "integer", min: 1, max: 3, step: 1, list: "" }]
+      }, { spaces: 4 });
+      projectJson = await fs.readJson(path.resolve(projectRootDir, projectJsonFilename));
+      stubInstanceState([`${PS0.name}_KEYWORD1_2`]);
+      const DP = new Dispatcher(projectRootDir, rootWF.ID, projectRootDir, "dummy start time", projectJson.componentPath, {}, "");
+      expect(await DP.start()).to.equal("unknown");
+      const ps0Json = await fs.readJson(path.resolve(projectRootDir, PS0.name, componentJsonFilename));
+      expect(ps0Json.state).to.equal("unknown");
+      expect(ps0Json.numFinished).to.equal(2);
+      expect(ps0Json.numFailed).to.equal(1);
+    });
+  });
   describe("#Foreach component", ()=>{
     let foreach0;
     beforeEach(async ()=>{
@@ -1055,6 +1153,57 @@ describe("UT for Dispatcher class", function () {
       expect(fs.existsSync(path.resolve(projectRootDir, `${while0.name}__2`))).to.be.true;
     });
   });
+  describe("#If records the result of its condition (which side it went to was not saved)", ()=>{
+    /**
+     * run a project with if0 whose then side is task0 and else side is task1
+     * @param {string} condition - condition of if0
+     * @returns {Promise<object>} - component JSON of if0 after the run
+     */
+    async function runIf(condition) {
+      const if0 = await createNewComponent(projectRootDir, projectRootDir, "if", { x: 10, y: 10 });
+      const task0 = await createNewComponent(projectRootDir, projectRootDir, "task", { x: 10, y: 10 });
+      const task1 = await createNewComponent(projectRootDir, projectRootDir, "task", { x: 10, y: 10 });
+      await updateComponentProperty(projectRootDir, if0.ID, "condition", condition);
+
+      for (const task of [task0, task1]) {
+        await updateComponentProperty(projectRootDir, task.ID, "script", scriptName);
+        await fs.outputFile(path.join(projectRootDir, task.name, scriptName), scriptPwd);
+      }
+      await addLink(projectRootDir, if0.ID, task0.ID);
+      await addLink(projectRootDir, if0.ID, task1.ID, true);
+      projectJson = await fs.readJson(path.resolve(projectRootDir, projectJsonFilename));
+      const DP = new Dispatcher(projectRootDir, rootWF.ID, projectRootDir, "dummy start time", projectJson.componentPath, {}, "");
+      expect(await DP.start()).to.equal("finished");
+      return fs.readJson(path.resolve(projectRootDir, if0.name, componentJsonFilename));
+    }
+    it("should write conditionResult true when it went to the then side", async ()=>{
+      const if0Json = await runIf("true");
+      expect(if0Json.state).to.equal("finished");
+      expect(if0Json.conditionResult).to.equal(true);
+    });
+    it("should write conditionResult false when it went to the else side", async ()=>{
+      const if0Json = await runIf("(()=>{return false})()");
+      expect(if0Json.state).to.equal("finished");
+      expect(if0Json.conditionResult).to.equal(false);
+    });
+    //a project run by a WHEEL which did not record conditionResult
+    it("should evaluate a finished if without conditionResult again in a re-run", async ()=>{
+      const if0Json = await runIf("(()=>{return false})()");
+      delete if0Json.conditionResult;
+      await fs.writeJson(path.resolve(projectRootDir, if0Json.name, componentJsonFilename), if0Json, { spaces: 4 });
+
+      for (const name of ["task0", "task1"]) {
+        const json = await fs.readJson(path.resolve(projectRootDir, name, componentJsonFilename));
+        json.state = "not-started";
+        await fs.writeJson(path.resolve(projectRootDir, name, componentJsonFilename), json, { spaces: 4 });
+      }
+      const DP = new Dispatcher(projectRootDir, rootWF.ID, projectRootDir, "dummy start time", projectJson.componentPath, {}, "");
+      expect(await DP.start()).to.equal("finished");
+      expect((await fs.readJson(path.resolve(projectRootDir, "if0", componentJsonFilename))).conditionResult).to.equal(false);
+      expect((await fs.readJson(path.resolve(projectRootDir, "task0", componentJsonFilename))).state).to.equal("not-started");
+      expect((await fs.readJson(path.resolve(projectRootDir, "task1", componentJsonFilename))).state).to.equal("finished");
+    });
+  });
   describe("#Break", ()=>{
     let for0;
     let task0;
@@ -1126,6 +1275,15 @@ describe("UT for Dispatcher class", function () {
           }
         };
         expect(ajv.validate(schema2, task1JsonContent)).to.be.true;
+      }
+    });
+    it("should write conditionResult of break0 in each instance (whether the condition was met was not saved)", async ()=>{
+      const DP = new Dispatcher(projectRootDir, rootWF.ID, projectRootDir, "dummy start time", projectJson.componentPath, {}, "");
+      expect(await DP.start()).to.be.equal("finished");
+
+      for (const [dir, expected] of [[`${for0.name}_0`, false], [`${for0.name}_1`, false], [`${for0.name}_2`, true]]) {
+        const break0Json = await fs.readJson(path.resolve(projectRootDir, dir, break0.name, componentJsonFilename));
+        expect(break0Json.conditionResult, dir).to.equal(expected);
       }
     });
   });
@@ -1766,9 +1924,10 @@ describe("UT for Dispatcher class", function () {
       await DP.remove();
       const state = await startPromise;
       expect(DP.stoppedExternally).to.be.true;
-      //start() must resolve with "stopped" (the documented state for an
-      //externally-stopped project), not "finished" - see #_getState below.
-      expect(state).to.equal("stopped");
+      //the state is decided from the direct children, and stopped is not used for workflows
+      //(runProject() makes the project stopped if the root workflow is not finished). this
+      //project has no children, so it is finished
+      expect(state).to.equal("finished");
     });
 
     it("should NOT set stoppedExternally when the dispatcher finishes naturally", async ()=>{
@@ -2132,6 +2291,57 @@ describe("UT for Dispatcher class", function () {
           return c.ID;
         })).to.include(next.ID);
       });
+    });
+  });
+  describe("#_isDecidedNotToRun", ()=>{
+    //components in a workflow which has run an if: if0 went to the then side (a), not to the
+    //else side (b)
+    const components = {
+      if0: { ID: "if0", type: "if", state: "finished", conditionResult: true, next: ["a"], else: ["b"] },
+      a: { ID: "a", type: "task", state: "not-started", previous: ["if0"] },
+      b: { ID: "b", type: "task", state: "not-started", previous: ["if0"] },
+      off: { ID: "off", type: "task", state: "not-started", disable: true },
+      running: { ID: "running", type: "task", state: "running" },
+      waiting: { ID: "waiting", type: "task", state: "not-started", previous: ["running"] }
+    };
+    let DP;
+    beforeEach(()=>{
+      projectJson = { componentPath: {} };
+      DP = new Dispatcher(projectRootDir, rootWF.ID, projectRootDir, "dummy start time", projectJson.componentPath, {}, "");
+      sinon.stub(DP, "_getComponent").callsFake(async (ID)=>{
+        return components[ID];
+      });
+    });
+    afterEach(()=>{
+      sinon.restore();
+    });
+    it("should be true for a component on the side which was not chosen", async ()=>{
+      expect(await DP._isDecidedNotToRun(components.b)).to.be.true;
+    });
+    it("should be false for a component on the chosen side", async ()=>{
+      expect(await DP._isDecidedNotToRun(components.a)).to.be.false;
+    });
+    it("should be false for a component which is not not-started", async ()=>{
+      expect(await DP._isDecidedNotToRun({ ...components.b, state: "finished" })).to.be.false;
+    });
+    it("should ignore a disabled previous component", async ()=>{
+      expect(await DP._isDecidedNotToRun({ ID: "c", type: "task", state: "not-started", previous: ["off", "b"] })).to.be.true;
+    });
+    it("should be true for a component which gets a file only from the side which was not chosen", async ()=>{
+      const c = {
+        ID: "c",
+        type: "task",
+        state: "not-started",
+        parent: rootWF.ID,
+        inputFiles: [{ name: "x", src: [{ srcNode: "b", srcName: "x" }, { srcNode: rootWF.ID, srcName: "y" }] }]
+      };
+      expect(await DP._isDecidedNotToRun(c)).to.be.true;
+    });
+    it("should be false for a component behind a component which may still run", async ()=>{
+      expect(await DP._isDecidedNotToRun({ ID: "c", type: "task", state: "not-started", previous: ["b", "waiting"] })).to.be.false;
+    });
+    it("should be false for a component which depends on nothing", async ()=>{
+      expect(await DP._isDecidedNotToRun({ ID: "c", type: "task", state: "not-started" })).to.be.false;
     });
   });
 });

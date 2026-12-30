@@ -27,6 +27,7 @@ import { setComponentStateR, syncComponentStateFrom } from "./componentState.js"
 import { writeComponentJson, readComponentJson, readComponentJsonByID } from "./componentJsonIO.js";
 import { isInitialComponent, removeDuplicatedComponent, hasStoragePath } from "./workflowComponent.js";
 import { getChildren } from "./workflowUtil.js";
+import { getStateFromChildren } from "./componentStateRule.js";
 import { evalCondition, getRemoteWorkingDir, isFinishedState, isSubComponent } from "./dispatchUtils.js";
 import {
   logTrace,
@@ -241,6 +242,8 @@ class Dispatcher extends EventEmitter {
     this.pendingComponents = [];
     this.forceFinishedLoops = [];
     this.children = new Set(); //child dispatcher instance
+    this.delegating = new Set(); //children (sub workflows, instances of loops and PS) which are being run
+    this.loopsCalledInThisRun = new Set(); //IDs of the loops which _loopHandler is called for by this dispatcher
     this.runningTasks = []; //store currently running tasks from this dispatcher object
     this.needToRerun = false;
     if (!taskDB.has(this.projectRootDir)) {
@@ -298,9 +301,13 @@ class Dispatcher extends EventEmitter {
 
   async _dispatchOneComponent(target) {
     try {
-      if (target.state === "finished") {
+      if (target.state === "finished" && target.type === "if" && typeof target.conditionResult !== "boolean") {
+        //a finished if run by a WHEEL which did not record the side it went to is evaluated again
+        await this._cmdFactory(target.type).call(this, target);
+      } else if (target.state === "finished") {
         logInfo(this.projectRootDir, `${this.cwfDir}/${target.name}`, "finished component don't re-run at this time");
-        await this._addNextComponent(target);
+        //a finished if goes to the same side as in the last run
+        await this._addNextComponent(target, target.type === "if" && target.conditionResult === false);
       } else {
         await this._cmdFactory(target.type).call(this, target);
       }
@@ -491,6 +498,24 @@ class Dispatcher extends EventEmitter {
     return state;
   }
 
+  /**
+   * decide the state of this workflow from its direct children when the dispatcher is over
+   * (done or stop). the children which are being run (sub workflows, instances of loops and PS)
+   * are waited for, so that their own state is written before
+   * @param {string} stateByOldRule - state by the flags set while running (_getState())
+   * @returns {Promise<string>} - unknown, failed, running (not all the children are finished) or finished
+   */
+  async _settleState(stateByOldRule) {
+    await Promise.allSettled(Array.from(this.delegating));
+    const state = await getStateFromChildren(this.projectRootDir, this.cwfDir);
+    this._logStateByOldRule(state, stateByOldRule);
+    return state;
+  }
+
+  _logStateByOldRule(state, stateByOldRule) {
+    logTrace(this.projectRootDir, this.cwfDir, `state decided from the children: ${state} (by the old rule: ${stateByOldRule})`);
+  }
+
   _isFinished() {
     logTrace(this.projectRootDir, this.cwfDir, "number of running task, waiting component =", this.runningTasks.length, ",", this.currentSearchList.length);
     return this.runningTasks.length === 0 && this.currentSearchList.length === 0;
@@ -520,11 +545,16 @@ class Dispatcher extends EventEmitter {
         this.removeListener("stop", onStop);
         /*eslint-enable no-use-before-define */
       };
+      let settled = false;
       //never call this.onDone directly except for _jumpHandler
-      this.onDone = (state)=>{
-        logTrace(this.projectRootDir, this.cwfDir, "dispatcher finished with", state);
+      this.onDone = (stateByOldRule)=>{
+        if (settled) {
+          return;
+        }
+        settled = true;
+        logTrace(this.projectRootDir, this.cwfDir, "dispatcher finished");
         removeSettleListeners();
-        resolve(state);
+        resolve(this._settleState(stateByOldRule));
       };
       const onError = (err)=>{
         logTrace(this.projectRootDir, this.cwfDir, "dispatcher terminated with", err);
@@ -532,13 +562,20 @@ class Dispatcher extends EventEmitter {
         reject(err);
       };
       const onStop = ()=>{
+        if (settled) {
+          return;
+        }
+        settled = true;
         logTrace(this.projectRootDir, this.cwfDir, "dispatcher stopped externally");
+        //the old rule is evaluated when it is stopped, as it was before
+        const stateByOldRule = this._getState();
         removeSettleListeners();
         //"stop" fires both for a genuine external stop (remove(), the whole project being
         //aborted because a task failed, or a manual "stop project") and for _jumpHandler's
         //"break" handling (a normal, successful in-workflow loop exit calling pause()
-        //directly) - stoppedExternally (set by remove() itself)
-        //distinguishes the two, so _getState() only reports "stopped" for the former.
+        //directly) - stoppedExternally (set by remove() itself) distinguishes the two. either
+        //way the state is decided from the direct children (_settleState), and a workflow which
+        //is not finished stays running (runProject() makes the project stopped).
         //settle start()'s promise with the current outcome instead of leaving it pending
         //forever either way - otherwise the caller (runProject()) hangs indefinitely and
         //never reaches its own state update/cleanup, which in turn leaves the project stuck
@@ -552,7 +589,7 @@ class Dispatcher extends EventEmitter {
         //the still-in-flight cancellation and can disconnect SSH out from under it. Whoever
         //called pause()/remove() (stopProject()) already owns that teardown once its own
         //await on remove() finishes.
-        resolve(this._getState());
+        resolve(this._settleState(stateByOldRule));
       };
       this.once("done", this.onDone);
       this.once("error", onError);
@@ -741,6 +778,9 @@ class Dispatcher extends EventEmitter {
     this.setEnv(component);
     const condition = await evalCondition(this.projectRootDir, component.condition, childDir, component.env);
     logDebug(this.projectRootDir, `${this.cwfDir}/${component.name}`, "condition check result=", condition);
+    //which side it went to (true: then, false: else), written with the state below. it is needed
+    //to follow the same side when the finished if is passed again in a re-run
+    component.conditionResult = Boolean(condition);
     await this._addNextComponent(component, !condition);
     await this._setComponentState(component, "finished");
   }
@@ -774,8 +814,7 @@ class Dispatcher extends EventEmitter {
     }
     this.children.add(child);
 
-    //exception should be catched in caller
-    try {
+    const running = (async ()=>{
       component.state = await child.start();
       await writeComponentJson(this.projectRootDir, childDir, component, true);
       //if component type is not workflow, it must be copied component of PS, for, while or foreach
@@ -786,7 +825,15 @@ class Dispatcher extends EventEmitter {
           ee.emit("componentStateChanged", component);
         }
       }
+    })();
+    //the state of this workflow is decided after the state of the child is written (_settleState)
+    this.delegating.add(running);
+
+    //exception should be catched in caller
+    try {
+      await running;
     } finally {
+      this.delegating.delete(running);
       await this._addNextComponent(component);
       setImmediate(()=>{
         this.emit("dispatch");
@@ -812,7 +859,8 @@ class Dispatcher extends EventEmitter {
     delete component.subComponent;
     component.name = component.originalName;
     await this._addNextComponent(component);
-    component.state = component.hasFaild ? "failed" : "finished";
+    //unknown takes priority over failed, as in _getState()
+    component.state = component.hasUnknown ? "unknown" : component.hasFaild ? "failed" : "finished";
     const componentDir = this._getComponentDir(component.ID);
     await writeComponentJson(this.projectRootDir, componentDir, component, true);
   }
@@ -820,9 +868,14 @@ class Dispatcher extends EventEmitter {
   async _loopHandler(getNextIndex, getPrevIndex, isFinished, getTripCount, keepLoopInstance, component) {
     logDebug(this.projectRootDir, `${this.cwfDir}/${component.name}`, "_loopHandler called");
 
-    if (component.initialized && component.currentIndex !== null && component.state === "not-started") {
+    //a loop left running when the project was stopped is restarted as well as a not-started one.
+    //it is running in the later trips of this run too, so only the first call in this run is checked
+    const leftRunning = component.state === "running" && !this.loopsCalledInThisRun.has(component.ID);
+    this.loopsCalledInThisRun.add(component.ID);
+    if (component.initialized && component.currentIndex !== null && (component.state === "not-started" || leftRunning)) {
       logDebug(this.projectRootDir, `${this.cwfDir}/${component.name}`, "restarting from", component.currentIndex);
       component.restarting = true;
+      component.childLoopRunning = false;
     }
     if (!component.restarting && component.childLoopRunning) {
       //send back itself to searchList for next loop trip
@@ -956,10 +1009,15 @@ class Dispatcher extends EventEmitter {
         await fs.remove(srcDir);
       }
 
-      if (newComponent.state === "failed") {
+      if (newComponent.state === "unknown") {
+        //counted as failed in the progress (not finished successfully), and the loop becomes unknown
+        component.hasUnknown = true;
+        ++component.numFailed;
+      } else if (newComponent.state === "failed") {
         component.hasFaild = true;
         ++component.numFailed;
-      } else {
+      } else if (newComponent.state === "finished") {
+        //an instance which is not finished (the project was stopped) is run again in the re-run
         ++component.numFinished;
       }
       //Write updated component JSON
@@ -1064,6 +1122,7 @@ class Dispatcher extends EventEmitter {
     //reset counter
     component.numFailed = 0;
     component.numFinished = 0;
+    let hasUnknownInstance = false;
 
     logDebug(this.projectRootDir, `${this.cwfDir}/${component.name}`, "start paramSpace loop");
 
@@ -1151,12 +1210,17 @@ class Dispatcher extends EventEmitter {
             ++(component.numFinished);
           } else if (newComponent.state === "failed") {
             ++(component.numFailed);
+          } else if (newComponent.state === "unknown") {
+            //counted as failed in the progress (not finished successfully), and the PS becomes unknown
+            ++(component.numFailed);
+            hasUnknownInstance = true;
           } else {
             logWarn(this.projectRootDir, `${this.cwfDir}/${component.name}`, "child state is illegal", newComponent.state);
           }
-          if (representativeInstanceRoot === null || (newComponent.state === "failed" && !representativeIsFailure)) {
+          const isFailure = newComponent.state === "failed" || newComponent.state === "unknown";
+          if (representativeInstanceRoot === null || (isFailure && !representativeIsFailure)) {
             representativeInstanceRoot = instanceRoot;
-            representativeIsFailure = newComponent.state === "failed";
+            representativeIsFailure = isFailure;
           }
           //Emit component state changed for the PS/foreach component itself
           const ee = eventEmitters.get(this.projectRootDir);
@@ -1191,7 +1255,8 @@ class Dispatcher extends EventEmitter {
     logTrace(this.projectRootDir, `${this.cwfDir}/${component.name}`, "gather files done");
     await this._addNextComponent(component);
     logTrace(this.projectRootDir, `${this.cwfDir}/${component.name}`, "add next component done");
-    const state = component.numFailed > 0 ? "failed" : "finished";
+    //unknown takes priority over failed, as in _getState()
+    const state = hasUnknownInstance ? "unknown" : component.numFailed > 0 ? "failed" : "finished";
     delete component.initialized;
     delete component.restarting;
     await this._setComponentState(component, state);
@@ -1448,6 +1513,9 @@ class Dispatcher extends EventEmitter {
     this.setEnv(component);
     const condition = await evalCondition(this.projectRootDir, component.condition, childDir, component.env);
     logDebug(this.projectRootDir, `${this.cwfDir}/${component.name}`, "condition check result=", condition);
+    //whether the condition was met (true: the loop was left or went to the next trip), written with
+    //the state below. the components left not-started in this trip are told apart by this
+    component.conditionResult = Boolean(condition);
     await this._setComponentState(component, "finished");
     if (!condition) {
       await this._addNextComponent(component);
@@ -1473,6 +1541,48 @@ class Dispatcher extends EventEmitter {
     });
   }
 
+  /**
+   * check if the component will not be run in this run because it is only on the side of an if
+   * which was not chosen (directly, or behind such components)
+   * @param {object} component - component to be checked
+   * @param {Set<string>} visited - IDs of the components already checked (to stop at a cycle)
+   * @returns {Promise<boolean>} - true if it is decided that the component will not be run
+   */
+  async _isDecidedNotToRun(component, visited = new Set()) {
+    if (component.state !== "not-started" || visited.has(component.ID)) {
+      return false;
+    }
+    visited.add(component.ID);
+    const sources = Array.isArray(component.previous) ? [...component.previous] : [];
+    for (const inputFile of component.inputFiles || []) {
+      for (const src of inputFile.src) {
+        if (src.srcNode !== component.parent) {
+          sources.push(src.srcNode);
+        }
+      }
+    }
+    let hasNotChosenSource = false;
+    for (const ID of new Set(sources)) {
+      const source = await this._getComponent(ID);
+      if (source.disable) {
+        continue;
+      }
+      if (source.type === "if" && source.state === "finished" && typeof source.conditionResult === "boolean") {
+        const chosen = source.conditionResult ? source.next : source.else;
+        if (Array.isArray(chosen) && chosen.includes(component.ID)) {
+          return false;
+        }
+        hasNotChosenSource = true;
+        continue;
+      }
+      if (!await this._isDecidedNotToRun(source, visited)) {
+        return false;
+      }
+      hasNotChosenSource = true;
+    }
+    return hasNotChosenSource;
+  }
+
   async _isReady(component) {
     if (component.type === "source") {
       return true;
@@ -1481,6 +1591,10 @@ class Dispatcher extends EventEmitter {
       for (const ID of component.previous) {
         const previous = await this._getComponent(ID);
         if (previous.disable) {
+          continue;
+        }
+        //a previous component on the side of an if which was not chosen will never finish
+        if (await this._isDecidedNotToRun(previous)) {
           continue;
         }
         logTrace(this.projectRootDir, `${this.cwfDir}/${component.name}`, "previous component name =", `${previous.type}(state:${previous.state})`);
@@ -1498,6 +1612,10 @@ class Dispatcher extends EventEmitter {
           }
           const previous = await this._getComponent(src.srcNode);
           if (previous.disable) {
+            continue;
+          }
+          //no file comes from a component on the side of an if which was not chosen
+          if (await this._isDecidedNotToRun(previous)) {
             continue;
           }
           //note: unlike the "previous" loop above, a predecessor stuck at "stage-out" must NOT

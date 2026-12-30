@@ -967,6 +967,44 @@ describe("#registerJob", ()=>{
     }
   });
 
+  //the task must become unknown, not failed, when the status of the job could not be checked:
+  //executerManager.js and holdingJobs.js make it unknown only when the error has jobStatusCheckFaild
+  describe("errors of the job status check (the task became failed instead of unknown)", ()=>{
+    let eventEmitter;
+    beforeEach(()=>{
+      eventEmitter = new EventEmitter();
+      const requestObj = { argument: "12345", hostInfo: { host: "dummyHost" }, event: eventEmitter };
+      createRequestStub.returns(requestObj);
+      addRequestStub.returns("req-statusCheck");
+      getRequestStub.returns(requestObj);
+    });
+    it("should reject with jobStatusCheckFaild when the status check errors exceed the limit", async ()=>{
+      hostinfo.maxStatusCheckError = 1;
+      const p = registerJob(hostinfo, task);
+      for (const checkCount of [1, 2]) {
+        eventEmitter.emit("checked", { argument: "12345", hostInfo: { host: "dummyHost" }, rt: 999, checkCount, lastOutput: "some output" });
+      }
+      const err = await p.then(()=>{
+        return null;
+      }, (e)=>{
+        return e;
+      });
+      expect(err?.message).to.equal("max status check error exceeded");
+      expect(err.jobStatusCheckFaild).to.be.true;
+    });
+    it("should reject with jobStatusCheckFaild on 'failed' event", async ()=>{
+      const p = registerJob(hostinfo, task);
+      eventEmitter.emit("failed", { argument: "12345", hostInfo: { host: "dummyHost" }, rt: 1, lastOutput: "failed..." });
+      const err = await p.then(()=>{
+        return null;
+      }, (e)=>{
+        return e;
+      });
+      expect(err?.message).to.equal("fatal error occurred during job status check");
+      expect(err.jobStatusCheckFaild).to.be.true;
+    });
+  });
+
   //reproduction: stopProject cancels the job (e.g. via pjdel) but has
   //no way to also stop registerJob()'s background status polling, so a stale poll can still
   //resolve/reject long after the project has been torn down.
