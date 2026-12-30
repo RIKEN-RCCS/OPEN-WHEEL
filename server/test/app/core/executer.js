@@ -29,7 +29,7 @@ const remoteHome = "/home/testuser";
 //helper functions
 import { componentJsonFilename, statusFilename, jobManagerJsonFilename } from "../../../app/db/db.js";
 import { createNewProject } from "../../../app/core/projectOperations.js";
-import { updateComponentProperty } from "../../testUtil.js";
+import { updateComponentProperty, withTestKey } from "../../testUtil.js";
 import { createNewComponent } from "../../../app/core/componentOperations.js";
 import { replacePathsep } from "../../../app/core/pathUtils.js";
 
@@ -111,18 +111,18 @@ describe("UT for executer class", function () {
       if (!password) {
         console.log("remote exec test will be done without password because WHEEL_TEST_REMOTE_PASSWORD is not set");
       }
-      const hostinfo = remoteHost.query("name", remotehostName);
+      let hostinfo = remoteHost.query("name", remotehostName);
       if (!hostinfo) {
         console.log(`remote exec test will be skipped because host '${remotehostName}' is not found in remoteHost database`);
         this.skip();
       }
-      hostinfo.password = password;
 
       try {
+        hostinfo = await withTestKey(hostinfo, password);
         ssh = await createSsh(projectRootDir, remotehostName, hostinfo, "dummy-clientID");
       } catch (e) {
-        console.log(`ssh connection failed to ${remotehostName} due to "${e}" so remote exec test is skipped`);
-        this.skip();
+        //a skipped test would hide that nothing was run on the test server
+        throw new Error(`ssh connection failed to ${remotehostName}: ${e.message}`, { cause: e });
       }
     });
     beforeEach(()=>{
@@ -327,18 +327,18 @@ describe("UT for execStageOut", function () {
       if (!password) {
         console.log("remote execStageOut test will be done without password because WHEEL_TEST_REMOTE_PASSWORD is not set");
       }
-      const hostinfo = remoteHost.query("name", remotehostName);
+      let hostinfo = remoteHost.query("name", remotehostName);
       if (!hostinfo) {
         console.log(`remote execStageOut test will be skipped because host '${remotehostName}' is not found in remoteHost database`);
         this.skip();
       }
-      hostinfo.password = password;
 
       try {
+        hostinfo = await withTestKey(hostinfo, password);
         ssh = await createSsh(projectRootDir2, remotehostName, hostinfo, "dummy-clientID");
       } catch (e) {
-        console.log(`ssh connection failed to ${remotehostName} due to "${e}" so remote execStageOut test is skipped`);
-        this.skip();
+        //a skipped test would hide that nothing was run on the test server
+        throw new Error(`ssh connection failed to ${remotehostName}: ${e.message}`, { cause: e });
       }
     });
     beforeEach(async ()=>{
