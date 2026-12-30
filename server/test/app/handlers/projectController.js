@@ -292,25 +292,26 @@ describe("project Controller handler UT", function () {
 
     it("should stop the rest of the project as for a failed task", async ()=>{
       //a task becomes unknown when its job state can not be checked. Report the running task as
-      //unknown, as executerManager does, through the event emitter of the run
+      //unknown, as executerManager does, through the event emitter of the run.
+      //the listener is attached when the emitter is registered; polling for the emitter can
+      //miss the dispatch of the task on a busy machine
       const reported = new Promise((resolve)=>{
-        const timer = setInterval(()=>{
-          const ee = eventEmitters.get(projectRootDir);
-          if (!ee) {
-            return;
+        const originalSet = eventEmitters.set.bind(eventEmitters);
+        sinon.stub(eventEmitters, "set").callsFake((key, ee)=>{
+          if (key === projectRootDir) {
+            ee.once("taskDispatched", async (task)=>{
+              //the state of the project is decided from the component JSON files, write it as the
+              //executer does before it emits the event. The file may be being written by the
+              //dispatcher, so read it as WHEEL does (readJsonGreedy retries a partly written file)
+              const unknownTask = { ...task, state: "unknown", ignoreFailure: false };
+              const filename = path.resolve(task.workingDir, componentJsonFilename);
+              await fs.writeJson(filename, Object.assign(await readComponentJson(task.workingDir), { state: "unknown" }), { spaces: 4 });
+              ee.emit("taskStateChanged", unknownTask);
+              resolve();
+            });
           }
-          clearInterval(timer);
-          ee.once("taskDispatched", async (task)=>{
-            //the state of the project is decided from the component JSON files, write it as the
-            //executer does before it emits the event. The file may be being written by the
-            //dispatcher, so read it as WHEEL does (readJsonGreedy retries a partly written file)
-            const unknownTask = { ...task, state: "unknown", ignoreFailure: false };
-            const filename = path.resolve(task.workingDir, componentJsonFilename);
-            await fs.writeJson(filename, Object.assign(await readComponentJson(task.workingDir), { state: "unknown" }), { spaces: 4 });
-            ee.emit("taskStateChanged", unknownTask);
-            resolve();
-          });
-        }, 10);
+          return originalSet(key, ee);
+        });
       });
       const start = Date.now();
       await new Promise((resolve)=>{
