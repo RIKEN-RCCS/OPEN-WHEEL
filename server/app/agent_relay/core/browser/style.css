@@ -1,0 +1,21 @@
+/*
+ * Copyright (c) Center for Computational Science, RIKEN All rights reserved.
+ * See License in the project root for the license information.
+ */
+body { font-family: system-ui, sans-serif; max-width: 46rem; margin: 1.5rem auto; padding: 0 1rem; line-height: 1.4; }
+h1 { font-size: 1.3rem; }
+h2 { font-size: 1.05rem; margin-top: 1.5rem; }
+section { border-top: 1px solid #ccc; }
+[hidden] { display: none !important; }
+label { display: block; margin: 0.4rem 0; }
+textarea { width: 100%; font-family: monospace; font-size: 0.8rem; }
+#token { width: 100%; font-family: monospace; }
+fieldset { border: 1px solid #ccc; margin: 0.8rem 0; }
+#passphrase { width: 20rem; max-width: 100%; }
+.note { color: #444; }
+.ok { color: #126b12; }
+.bad { color: #a01010; }
+.next { border: 1px solid #b26a00; background: #fff6e5; color: #1a1a1a; padding: 0.5rem 0.75rem; }
+#log { font-family: monospace; font-size: 0.8rem; }
+dialog dt { font-weight: bold; }
+dialog dd { font-family: monospace; margin: 0 0 0.4rem 0; }

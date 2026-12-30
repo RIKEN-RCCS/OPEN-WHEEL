@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<!--
+ * Copyright (c) Center for Computational Science, RIKEN All rights reserved.
+ * See License in the project root for the license information.
+-->
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SSH signer（署名ページ） | WHEEL</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.mjs"></script>
+</head>
+<body>
+  <h1>WHEEL の署名ページ（SSH signer）</h1>
+  <p id="context-error" class="bad" role="alert" hidden></p>
+  <p class="note">SSH の秘密鍵は、このブラウザーの中だけにあります。取り出せない形で保存しています。
+    WHEEL は、接続先にログインするときに、このページに署名を頼みます。タブを閉じると、署名は止まります。</p>
+
+  <section>
+    <h2>1. 鍵</h2>
+    <p id="key-status">読み込んでいます…</p>
+    <label>鍵の種類
+      <select id="alg">
+        <option value="auto">Ed25519（使えない場合は ECDSA P-256）</option>
+        <option value="ecdsa-p256">ECDSA P-256</option>
+      </select>
+    </label>
+    <button id="generate" type="button">新しい鍵を作る</button>
+    <button id="delete" type="button">鍵を削除</button>
+    <fieldset>
+      <legend>お持ちの鍵を使う場合</legend>
+      <label>この PC の秘密鍵のファイル（例：<code>~/.ssh/id_ed25519</code>） <input id="key-file" type="file"></label>
+      <label id="passphrase-row" hidden>鍵のパスフレーズ <input id="passphrase" type="password" autocomplete="off" spellcheck="false"></label>
+      <button id="import" type="button" disabled>読み込む</button>
+      <p class="note">ファイルは、このブラウザーの中だけで読みます。鍵もパスフレーズも、WHEEL には送りません。</p>
+      <p id="import-status" role="status" hidden></p>
+    </fieldset>
+    <p>公開鍵（この1行を、接続先の <code>~/.ssh/authorized_keys</code> に追加します）</p>
+    <textarea id="pubkey" readonly rows="3"></textarea>
+    <button id="copy" type="button">コピー</button>
+    <p id="key-next" class="next" role="status" hidden></p>
+  </section>
+
+  <section>
+    <h2>2. WHEEL との接続</h2>
+    <label>接続用トークン（WHEEL にログインしている場合は不要です） <input id="token" type="password" autocomplete="off" spellcheck="false" placeholder="WHEEL の端末に出たトークンを貼り付けます"></label>
+    <label><input id="confirm" type="checkbox"> 署名のたびに確認する</label>
+    <button id="connect" type="button">接続</button>
+    <button id="disconnect" type="button" disabled>切断</button>
+    <p id="conn-status">Not connected（未接続）</p>
+  </section>
+
+  <section>
+    <h2>署名の記録</h2>
+    <ol id="log"></ol>
+  </section>
+
+  <dialog id="confirm-dialog">
+    <p><strong>SSH ログインの署名を許可しますか？</strong></p>
+    <p>しばらく選ばないと、接続は失敗します。</p>
+    <dl>
+      <dt>鍵</dt><dd id="c-fp"></dd>
+      <dt>接続先のユーザー名</dt><dd id="c-user"></dd>
+      <dt>サービス</dt><dd id="c-service"></dd>
+      <dt>データの長さ</dt><dd id="c-len"></dd>
+    </dl>
+    <button id="c-allow" type="button">許可</button>
+    <button id="c-deny" type="button">拒否</button>
+  </dialog>
+</body>
+</html>
