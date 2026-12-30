@@ -13,6 +13,8 @@ concurrency:
   cancel-in-progress: true
 jobs:
   test:
+    #it takes 8 to 20 minutes; GitHub itself stops a job only after 6 hours
+    timeout-minutes: 40
     runs-on: windows-2022
     defaults:
       run:

@@ -16,6 +16,7 @@ const HOUR = 3600 * 1000;
 describe("key for one run", function () {
   this.timeout(30000);
   let dir, port, sshd, key;
+  let more = [];
   const keys = ()=>{
     return fs.readFileSync(path.join(dir, "authorized_keys"), "utf8");
   };
@@ -65,7 +66,11 @@ describe("key for one run", function () {
     key = await createRunKey({ name: "wheel-run-test" });
   });
   afterEach(()=>{
-    return key.close();
+    //also after a failure: an open key keeps the test program from ending
+    [key, ...more].forEach((k)=>{
+      return k.close();
+    });
+    more = [];
   });
 
   it("logs in after it is registered and not after it is removed", async ()=>{
@@ -99,14 +104,14 @@ describe("key for one run", function () {
     expect(r.code).to.not.equal(0);
     expect(r.out).to.include("remote port forwarding failed");
   });
-  it("keeps all keys when several runs start and end together", async ()=>{
-    const more = await Promise.all([1, 2, 3, 4].map((i)=>{
+  const startAndEndTogether = async (env)=>{
+    more = await Promise.all([1, 2, 3, 4].map((i)=>{
       return createRunKey({ name: `wheel-run-${i}` });
     }));
     const all = (make)=>{
       return Promise.all(more.map((k)=>{
         return new Promise((resolve)=>{
-          spawn("sh", ["-c", make(k)], { env: loginEnv }).on("close", resolve);
+          spawn("sh", ["-c", make(k)], { env }).on("close", resolve);
         });
       }));
     };
@@ -118,9 +123,20 @@ describe("key for one run", function () {
       return removeCommand(k, quoted());
     })).to.deep.equal([0, 0, 0, 0]);
     expect(keys()).to.equal("# mine\nssh-ed25519 AAAAother other\n");
-    more.forEach((k)=>{
-      return k.close();
-    });
+  };
+  it("keeps all keys when several runs start and end together", ()=>{
+    return startAndEndTogether(loginEnv);
+  });
+  it("keeps all keys where mkdir also succeeds for a folder another program has just made", async ()=>{
+    //the mkdir of Ubuntu 26.04 (uutils) does so when both start at the same moment. Here it always does, and grep is slow
+    const bin = path.join(dir, "bin");
+    fs.mkdirSync(bin);
+    const real = (name)=>{
+      return execFileSync("sh", ["-c", `command -v ${name}`], { encoding: "utf8" }).trim();
+    };
+    fs.writeFileSync(path.join(bin, "mkdir"), `#!/bin/sh\n${real("mkdir")} "$@" 2>/dev/null || [ -d "$1" ]\n`, { mode: 0o755 });
+    fs.writeFileSync(path.join(bin, "grep"), `#!/bin/sh\n${real("grep")} "$@"; r=$?; sleep 0.2; exit $r\n`, { mode: 0o755 });
+    await startAndEndTogether({ ...loginEnv, PATH: `${bin}:${process.env.PATH}` });
   });
   it("signs nothing but logins, and nothing after it is closed", async ()=>{
     const signer = path.join(dir, "k.pub");
