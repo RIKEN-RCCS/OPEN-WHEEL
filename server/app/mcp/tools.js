@@ -6,6 +6,7 @@
  * MCP tool registry for WHEEL.
  */
 import { randomUUID } from "node:crypto";
+import { z } from "zod/v4";
 import { registerProjectTools } from "./tools/projectTools.js";
 import { registerHostAndRunTools } from "./tools/hostAndRunTools.js";
 import { registerMessageTools } from "./tools/messageTools.js";
@@ -13,6 +14,16 @@ import { MCP_ROOM_PREFIX } from "./prompts.js";
 import { nameAgent } from "./changeNotice.js";
 import { setRoomOwner } from "./userTokens.js";
 import { tellAgentOfPersonChanges } from "./tellAgent.js";
+
+/**
+ * The MCP SDK drops arguments that a tool does not know, and the tool then answers as if all had been
+ * done. With strict inputs the agent is told which argument is unknown.
+ */
+function refuseUnknownArguments(server) {
+  return { registerTool: (name, config, callback)=>{
+    return server.registerTool(name, { ...config, inputSchema: z.strictObject(config.inputSchema ?? {}) }, callback);
+  } };
+}
 
 /**
  * register every tool on one MCP server instance (one per MCP session)
@@ -37,8 +48,9 @@ export function registerTools(server, principal) {
     return room;
   };
   const lastTold = tellAgentOfPersonChanges(server);
-  registerProjectTools(server, actor, lastTold);
-  const { hasRun } = registerHostAndRunTools(server, clientID, actor);
-  registerMessageTools(server, actor);
+  const tools = refuseUnknownArguments(server);
+  registerProjectTools(tools, actor, lastTold);
+  const { hasRun } = registerHostAndRunTools(tools, clientID, actor);
+  registerMessageTools(tools, actor);
   return { editor, hasRun };
 }

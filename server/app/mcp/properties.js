@@ -3,7 +3,8 @@
  * See License in the project root for the license information.
  */
 /*
- * What an agent may set in the properties of a component.
+ * What an agent may set in the properties of a component. WHEEL drops all others without a word, so
+ * they are refused here, with the operation that does it.
  *
  *   script, checker, parameterFile   files inside the project
  *   condition, retryCondition        a script file of the component, or a simple expression: WHEEL runs
@@ -15,8 +16,11 @@
  */
 import os from "node:os";
 import path from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import fs from "fs-extra";
 import { projectList } from "../db/db.js";
+import getSchema from "../db/jsonSchemas.js";
+import { isValidName } from "../lib/utility.js";
 import { isLocal } from "../../../common/checkComponent.js";
 import { isSimpleExpression } from "./collab_core/expressions.js";
 import { assertNotReserved, inComponent, inside, outside, realPlace, refuse } from "./places.js";
@@ -55,6 +59,7 @@ export function storageRule(project) {
  * @param {object} [props] - from the agent
  */
 export async function assertProperties(root, dir, current, props = {}) {
+  assertKept(current, props);
   const given = (key)=>{
     return ![undefined, null, "", current[key]].includes(props[key]);
   };
@@ -64,6 +69,41 @@ export async function assertProperties(root, dir, current, props = {}) {
   for (const key of ["condition", "retryCondition"].filter(given))
     await assertCondition(root, dir, key, String(props[key]));
   await assertStorage(root, current, { ...current, ...props });
+}
+
+const LINKS = "use add_link and remove_link with src and dst (is_else: true for the else branch of an if)";
+const OPERATIONS = {
+  next: LINKS,
+  previous: LINKS,
+  else: LINKS,
+  inputFiles: "use add_input_file, remove_input_file, add_file_link and remove_file_link",
+  outputFiles: "use add_output_file, remove_output_file, add_file_link and remove_file_link",
+  pos: "use move_component"
+};
+//completionWarning in tools/workflowOps.js explains these two for a task
+const EXPLAINED = ["manualFinishCondition", "condition"];
+
+/**Refuse what WHEEL would not save. The same value as before may be sent again. */
+function assertKept(current, props) {
+  const known = getSchema(current.type)?.properties ?? {};
+  const problems = Object.keys(props).filter((key)=>{
+    return !isDeepStrictEqual(props[key], current[key]);
+  })
+    .flatMap((key)=>{
+      if (Object.hasOwn(OPERATIONS, key))
+        return [`'${key}' cannot be set through props: ${OPERATIONS[key]}`];
+      if (Object.hasOwn(known, key) || (current.type === "task" && EXPLAINED.includes(key)))
+        return [];
+      return [`'${key}' is no property of ${current.type}${["true", "false", "then"].includes(key) ? `: for the connections of an if, ${LINKS}` : ""}`];
+    });
+  if (problems.length > 0)
+    throw refuse("NOT_A_PROPERTY", `${problems.join(". ")}. Nothing was changed`);
+}
+
+/**WHEEL leaves out a name that it does not accept, and saves the rest. */
+export function assertName(name) {
+  if (!isValidName(name))
+    throw refuse("INVALID_NAME", `'${name}' cannot be the name of a component: use letters, digits, _ and - only. Nothing was changed`);
 }
 
 /**A script may belong to another component, but not lie outside the project. */

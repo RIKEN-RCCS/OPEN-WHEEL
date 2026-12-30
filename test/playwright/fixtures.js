@@ -70,7 +70,7 @@ async function createWheelApi(baseURL) {
      */
     async createProject(prefix = "pw", description = "created by playwright") {
       const name = `${prefix}_${randomUUID().slice(0, 8)}`;
-      const rt = await call(socket, "addProject", `/root/${name}`, description);
+      const rt = await call(socket, "addProject", `${process.env.WHEEL_PROJECT_DIR || "/root"}/${name}`, description);
       expect(rt).toBe(true);
       const list = await call(socket, "getProjectList");
       const project = list.find((e)=>{

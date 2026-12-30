@@ -279,6 +279,7 @@
 <script>
 "use strict";
 import { agentMarks } from "../lib/agentMarks.js";
+import { MAX_TEXT, sameElsewhere } from "../lib/agentMessage.js";
 import { propWidth } from "../lib/componentSizes.json";
 import SIO from "../lib/socketIOWrapper.js";
 import agentChatText from "./agentChatText.vue";
@@ -298,7 +299,8 @@ const LINK_EDITS = ["addLink", "removeLink", "removeAllLink", "addFileLink", "re
 const FAILED = {
   NO_SUCH_COMPONENT: "選んだ部品が、もうありません。選び直してください。",
   NO_SUCH_FILE: "添付したファイルが、もうありません。添付し直してください。",
-  NOT_FOUND: "このプロジェクトは、閉じられたか、名前が変わりました。"
+  NOT_FOUND: "このプロジェクトは、閉じられたか、名前が変わりました。",
+  TOO_MANY_WAITING: "AI がまだ読んでいない依頼が多すぎます。AI エージェントが受け取ってから、送り直してください。"
 };
 
 export default {
@@ -477,7 +479,7 @@ export default {
     take(choice) {
       SIO.emitGlobal("takeAgentSuggestion", { id: this.suggestions.id, choice }, (r)=>{
         if (!r?.number) {
-          this.note = "この提案は、もう古くなっています。";
+          this.note = FAILED[r?.code] ?? "この提案は、もう古くなっています。";
           return;
         }
         this.waiting = r.number;
@@ -501,8 +503,11 @@ export default {
       }
     },
     sendSame() {
-      const words = "つなぎ直した所と似た所も、同じように直してください。";
-      this.send(this.text.trim() ? `${words}\n${this.text.trim()}`.slice(0, 1000) : words, this.relinked);
+      const request = sameElsewhere(this.text);
+      if (request)
+        this.send(request, this.relinked);
+      else
+        this.note = `長すぎます。このボタンで送る時は、${MAX_TEXT - sameElsewhere("").length - 1} 文字までにしてください。`;
     },
     send(text, relinked) {
       this.sending = true;

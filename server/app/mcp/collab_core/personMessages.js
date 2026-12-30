@@ -10,8 +10,8 @@
  * question with a few options; the first click, or the person's own words, answers it.
  * The talk of both sides is kept for the screen, in memory only.
  */
-const KEPT = 20;
 const KEPT_TALK = 100;
+const MAX_WAITING = KEPT_TALK; //a message nobody has read is refused at this limit, never dropped
 const KEPT_EDITS = 100;
 const MAX_TEXT = 1000;
 const MAX_COMPONENTS = 100;
@@ -97,7 +97,13 @@ export class PersonMessages {
     if (!words && components.length === 0 && files.length === 0)
       throw refuse("EMPTY_MESSAGE", "write something, mark a component or attach a file");
     const doc = this.docs.get(docId) ?? { last: 0, given: 0, messages: [] };
-    doc.messages = [...doc.messages, { number: ++doc.last, text: words, components, ...connections.length > 0 && { connections }, ...files.length > 0 && { files }, at }].slice(-KEPT);
+    //What an agent has been given is done with. The rest must not get lost.
+    const unread = doc.messages.filter((e)=>{
+      return e.number > doc.given;
+    });
+    if (unread.length >= MAX_WAITING)
+      throw refuse("TOO_MANY_WAITING", `${MAX_WAITING} messages are waiting for an agent already`);
+    doc.messages = [...unread, { number: ++doc.last, text: words, components, ...connections.length > 0 && { connections }, ...files.length > 0 && { files }, at }];
     this.docs.set(docId, doc);
     this.withdraw(docId);
     this.record(docId, { from: "person", number: doc.last, text: words, components, connections, files, at });
@@ -141,7 +147,6 @@ export class PersonMessages {
       })
         ? ATTACHED
         : ""),
-      incomplete: doc.last - from > messages.length,
       messages
     };
   }

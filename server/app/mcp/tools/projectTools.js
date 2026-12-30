@@ -179,6 +179,8 @@ export function registerProjectTools(server, actor, lastTold = ()=>{}) {
     inputSchema: { project: P, description: z.string().optional(), new_name: z.string().regex(/^[\w-]+$/)
       .optional(), base_revision: baseRevision }
   }, wrap(async ({ project, description, new_name, base_revision })=>{
+    if (!new_name && typeof description !== "string")
+      throw new Error("Nothing to change: give description, new_name or both");
     const root = resolveProject(project);
     const guard = guardQueuedEdit(root, base_revision);
     return runAsActor(actor(), ()=>{

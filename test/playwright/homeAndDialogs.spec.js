@@ -86,7 +86,8 @@ test("NEW with a checked project creates the project in the home directory, not 
   }
 });
 
-test("the connection check from the workflow screen opens one password dialog (two were opened)", async ({ page, wheel }, testInfo)=>{
+//the test server accepts the key of register-test-key.sh for testuser only
+test("the connection check of a host which accepts no key says what to do and opens no password dialog", async ({ page, wheel }, testInfo)=>{
   test.setTimeout(120000);
   const label = `pw_${randomUUID().slice(0, 8)}`;
   hostLabels.push(label);
@@ -99,24 +100,15 @@ test("the connection check from the workflow screen opens one password dialog (t
   await page.locator("[data-cy=\"add_new_host-label-text_field\"] input").fill(label);
   await page.locator("[data-cy=\"add_new_host-hostname-text_field\"] input").fill("wheel_release_test_server");
   await page.locator("[data-cy=\"add_new_host-port_number_label-text_field\"] input").fill("22");
-  await page.locator("[data-cy=\"add_new_host-user_id-text_field\"] input").fill("testuser");
+  await page.locator("[data-cy=\"add_new_host-user_id-text_field\"] input").fill("nokeyuser");
   await page.locator("[data-cy=\"add_new_host-ok-btn\"]").click();
   const hostRow = page.locator("[data-cy=\"remotehost-items-data_table\"] tbody tr").filter({ hasText: label });
   await hostRow.locator("[data-cy=\"remotehost-test-btn\"]").click();
 
-  const dialogs = page.locator(".v-overlay__content").filter({ has: page.locator("input[type=\"password\"]") });
-  await expect(dialogs.first()).toBeVisible({ timeout: 60000 });
-  //wait for a second dialog, if any
-  await page.waitForTimeout(3000);
-  await page.screenshot({ path: testInfo.outputPath("remotehost-connection_check-password_dialog.png") });
-  const count = await dialogs.count();
-  //answer the dialogs so that the connection check ends
-  for (const dialog of await dialogs.all()) {
-    await dialog.locator("input[type=\"password\"]").fill("passw0rd");
-    await dialog.getByRole("button", { name: "ok" }).dispatchEvent("click");
-  }
-  expect(count).toBe(1);
-  await expect(hostRow.locator("[data-cy=\"remotehost-test-btn\"]")).toContainText("OK", { timeout: 60000 });
+  await expect(hostRow.locator("[data-cy=\"remotehost-test-btn\"]")).toContainText("failed", { timeout: 60000 });
+  await expect(page.locator(".v-snackbar__content")).toContainText("WHEEL does not ask for a password");
+  await page.screenshot({ path: testInfo.outputPath("remotehost-connection_check-no_key.png") });
+  await expect(page.locator("input[type=\"password\"]")).toHaveCount(0);
 });
 
 test("the rewind dialog shows the path of the root workflow (it was blank)", async ({ page }, testInfo)=>{

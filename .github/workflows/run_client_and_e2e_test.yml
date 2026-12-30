@@ -96,6 +96,9 @@ jobs:
       - name: Wait for WHEEL
         working-directory: test
         run: npx wait-on http://localhost:8089 http://localhost:8090/login --timeout 300000
+      - name: Register the SSH key of the tests
+        working-directory: test
+        run: bash register-test-key.sh
       - name: Run Playwright E2E (T4)
         working-directory: test
         run: npx playwright test

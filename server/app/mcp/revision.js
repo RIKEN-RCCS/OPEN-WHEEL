@@ -24,8 +24,10 @@ import { RevisionLog } from "./collab_core/revisionLog.js";
 import { publishChange } from "./changeNotice.js";
 
 const personEditListeners = [];
+//These change neither what the workflow does nor how it is connected.
+const NOT_AN_EDIT = ["updateComponentPos", "uploadFile"];
 
-/**tell the listener (project ID or path, revision) of every edit that a person made on the screen */
+/**tell the listener (project ID or path, revision) of every edit of the graph that a person made on the screen */
 export function onPersonEdit(listener) {
   personEditListeners.push(listener);
 }
@@ -38,7 +40,7 @@ const log = new RevisionLog({
     })?.path ?? key;
     emitAll(projectRootDir, "wheelRevision", entry).catch(()=>{});
     publishChange(projectRootDir, entry);
-    if (entry.actor === "gui" && entry.op !== "updateComponentPos") {
+    if (entry.actor === "gui" && !NOT_AN_EDIT.includes(entry.op)) {
       for (const listener of personEditListeners)
         listener(key, entry.revision);
     }

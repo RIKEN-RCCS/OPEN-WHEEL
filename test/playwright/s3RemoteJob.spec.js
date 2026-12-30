@@ -4,27 +4,9 @@ import { dropComponent, openProperty, closeProperty, createFileWithContent, sele
 
 //S3 (documentMD/design/testing.md): register a remote host from the workflow screen, check the connection, and run tasks
 //as jobs of the job scheduler (PBS) on it. The remote host is the test container
-//wheel_release_test_server (test/compose.yml). Also replaces job-execute (remote), tutorial-basic
+//wheel_release_test_server (test/compose.yml), which accepts the key registered by
+//test/register-test-key.sh; WHEEL never asks for a password. Also replaces job-execute (remote), tutorial-basic
 //Part2, remotehost-key-file and remotehost (opened from the workflow screen) of the old Cypress E2E (removed).
-
-const password = "passw0rd";
-
-/**
- * answer the password dialog of the remote host
- * @param {object} page - Playwright page
- */
-async function answerPassword(page) {
-  const dialogs = page.locator(".v-overlay__content").filter({ has: page.locator("input[type=\"password\"]") });
-  await expect(dialogs.first()).toBeVisible({ timeout: 60000 });
-
-  //from the remote host settings on the workflow screen, two password dialogs were opened at the
-  //same time (fixed on main), so every dialog that is opened is answered
-  for (const dialog of await dialogs.all()) {
-    await dialog.locator("input[type=\"password\"]").fill(password);
-    await dialog.getByRole("button", { name: "ok" }).dispatchEvent("click");
-  }
-  await expect(dialogs).toHaveCount(0);
-}
 
 //labels of the hosts made by the test; removed after the test, also when it timed out
 const hostLabels = [];
@@ -63,7 +45,7 @@ test("S3 remote host and job scheduler", async ({ page, wheel })=>{
   await page.locator("[data-cy=\"add_new_host-select_private_key_file_ok-btn\"]").click();
   const keyPath = page.locator("[data-cy=\"add_new_host-private_key_path-text_field\"] input");
   await expect(keyPath).toHaveValue(new RegExp(`${project.name}\\.wheel`));
-  //the test server accepts the password, so the key is not used
+  //the key for the test server is in the ssh-agent, so no key file is used
   await keyPath.fill("");
 
   await selectValue(page, "add_new_host-job_schedulers-select", "PBSPro");
@@ -80,7 +62,6 @@ test("S3 remote host and job scheduler", async ({ page, wheel })=>{
 
   //connection check
   await hostRow.locator("[data-cy=\"remotehost-test-btn\"]").click();
-  await answerPassword(page);
   await expect(hostRow.locator("[data-cy=\"remotehost-test-btn\"]")).toContainText("OK", { timeout: 60000 });
   await page.locator("[data-cy=\"workflow-remote_host_close-btn\"]").click();
 
@@ -114,8 +95,8 @@ test("S3 remote host and job scheduler", async ({ page, wheel })=>{
 
   //3. run
   await saveAndRun(page);
-  await answerPassword(page);
   await expect(projectState(page)).toContainText("finished", { timeout: 300000 });
+  await expect(page.locator("input[type=\"password\"]")).toHaveCount(0);
 
   //the result is brought back to localhost and shown in the file area
   await openProperty(page, "task1");

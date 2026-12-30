@@ -4,6 +4,7 @@
  */
 import assert from "node:assert/strict";
 import { PersonMessages } from "../../../app/mcp/collab_core/personMessages.js";
+import { bumpRevision, onPersonEdit } from "../../../app/mcp/revision.js";
 
 describe("messages between a person and the AI agent", ()=>{
   const box = [{ id: "c1", name: "check" }, { id: "c2", name: "analyze" }];
@@ -19,6 +20,20 @@ describe("messages between a person and the AI agent", ()=>{
     m.add("p1", { text: "only words" });
     assert.doesNotMatch(m.news("p1").message, /components/);
     assert.equal(m.news("p1"), null);
+  });
+
+  it("an added file or a moved box is not a change of the graph that an agent waits for", ()=>{
+    const root = "/no/such/project/of/this/test";
+    const heard = [];
+    onPersonEdit((id, revision)=>{
+      if (id === root)
+        heard.push(revision);
+    });
+    bumpRevision(root, "uploadFile", {});
+    bumpRevision(root, "updateComponentPos", {});
+    assert.deepEqual(heard, []);
+    bumpRevision(root, "addLink", {});
+    assert.equal(heard.length, 1);
   });
 
   it("a message goes to one agent only, so that no request is carried out twice", ()=>{
@@ -65,7 +80,7 @@ describe("messages between a person and the AI agent", ()=>{
     }, { code: "EMPTY_MESSAGE" });
   });
 
-  it("limits: length of the text, number of components, number kept", ()=>{
+  it("limits: length of the text, number of components", ()=>{
     const m = new PersonMessages();
     assert.throws(()=>{
       m.add("p1", { text: "x".repeat(1001) });
@@ -73,14 +88,26 @@ describe("messages between a person and the AI agent", ()=>{
     assert.throws(()=>{
       m.add("p1", { text: "x", components: Array(101).fill(box[0]) });
     }, { code: "TOO_MANY_COMPONENTS" });
+  });
 
-    for (let i = 0; i < 25; i++) {
-      m.add("p1", { text: String(i) });
-    }
-    const news = m.news("p1");
-    assert.equal(news.messages.length, 20);
-    assert.equal(news.messages.at(-1).text, "24");
-    assert.equal(news.incomplete, true);
+  it("keeps every message until an agent has it, and refuses one more than it can keep", ()=>{
+    const m = new PersonMessages();
+    const texts = Array.from({ length: 100 }, (_, i)=>{
+      return `request ${i}`;
+    });
+    for (const text of texts)
+      m.add("p1", { text });
+    assert.throws(()=>{
+      m.add("p1", { text: "one more" });
+    }, { code: "TOO_MANY_WAITING" });
+    assert.equal(m.talk("p1").talk.length, 100, "the refused message is not shown as sent");
+    assert.deepEqual(m.news("p1").messages.map((e)=>{
+      return e.text;
+    }), texts);
+    m.add("p1", { text: "one more" });
+    assert.deepEqual(m.news("p1").messages.map((e)=>{
+      return e.text;
+    }), ["one more"]);
   });
 
   it("a waiting agent is woken by the next message, or told that none came", async ()=>{

@@ -23,7 +23,7 @@ button{background:white;cursor:pointer}button:last-child{background:#07645c;colo
 <section></section>
 <h2>SSH 接続の許可</h2>
 <p>設定の保存後、接続を許可するホストを選んでください。許可は画面と AI で共通です。再起動で失効します。取消後も実行中の処理は停止しません。</p>
-<p>接続前にホスト鍵を確認し、専用の ssh-agent に鍵を登録してください。keyFile は空にします。接続後に「一覧を更新」を押すと、今回の許可後に完了した直近の認証結果が表示されます。</p>
+<p>接続前にホスト鍵を確認し、署名ページ (SSH signer) を開くか、WHEEL が使う ssh-agent に鍵を登録してください。keyFile は空にします。接続後に「一覧を更新」を押すと、今回の許可後に完了した直近の認証結果が表示されます。</p>
 <div id="hosts"></div>
 </main>
 <script type="module" src="host-review/ui.js"></script>

@@ -10,6 +10,7 @@
 | `playwright/remote/` | 実在の環境 (Gfarm、HPCI-SS、富岳) が要るテスト。skip で保存 |
 | `playwright/oneshot/` | 任意のプロジェクトのインポートと実行 (障害の再現テストの雛形)。skip で保存 |
 | `playwright/fixtures/` | テストで使うプロジェクトのアーカイブ |
+| `register-test-key.sh` | WHEEL のコンテナの ssh-agent とテスト用のリモートホストに、使い捨ての SSH 鍵を登録する (`npm run test:pw:start` が実行する) |
 | `compose.yml` | テストで使うコンテナ (WHEEL、テスト用のリモートホスト、認証ありの WHEEL) |
 | `wheel_config/`、`wheel_config_auth/` | コンテナの WHEEL の設定 |
 | `playwright-ct/` | クライアントのコンポーネントを実際のブラウザで確かめるテスト (T3)。サーバは使わない |

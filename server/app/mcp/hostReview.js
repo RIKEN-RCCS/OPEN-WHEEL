@@ -104,12 +104,27 @@ export function mountReview(app, route, mcpToken, login = false) {
     });
   };
   const loginPage = path.posix.join(route, "../login");
+  const origins = (process.env.WHEEL_AGENT_RELAY_ORIGINS || "").split(",").filter((e)=>{
+    return URL.canParse(e);
+  })
+    .map((e)=>{
+      return new URL(e).origin;
+    });
   app.use(route, (req, res, next)=>{
     res.removeHeader("Access-Control-Allow-Origin");
     res.set("Cache-Control", "no-store");
     res.set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'; connect-src 'self'; script-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'");
-    if (!/^127\.0\.0\.1(:\d+)?$/.test(req.headers.host || "")
-      || (req.headers.origin && req.headers.origin !== ownOrigin(req))) return res.sendStatus(403);
+    //Names of this machine and the ones set for WHEEL only, so that no other site's name can lead here (DNS rebinding).
+    const host = (req.headers.host || "").toLowerCase();
+    const named = origins.filter((e)=>{
+      return new URL(e).host === host;
+    });
+    if (named.length === 0 && !/^(127\.0\.0\.1|localhost)(:\d+)?$/.test(host))
+      return res.sendStatus(403);
+    //A proxy that ends https leaves http here, so the name set for WHEEL counts as well.
+    const { origin } = req.headers;
+    if (origin && origin !== ownOrigin(req) && !named.includes(origin))
+      return res.sendStatus(403);
     next();
   });
   app.get(route, (req, res)=>{

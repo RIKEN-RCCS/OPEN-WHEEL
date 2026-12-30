@@ -159,6 +159,7 @@ async function runProject(projectRootDir) {
 
   await updateProjectState(projectRootDir, "running", projectJson);
   getLogger(projectRootDir).info("project start");
+
   //the state of the root workflow is the state of the project (stopped if it is not finished)
   try {
     rootWF.state = await rootDispatcher.start();

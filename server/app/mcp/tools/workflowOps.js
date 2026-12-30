@@ -20,6 +20,7 @@ import { assertEditable } from "../editable.js";
  */
 import path from "node:path";
 import fs from "fs-extra";
+import { hasMagic } from "glob";
 import { z } from "zod/v4";
 import { componentJsonFilename, defaultPSconfigFilename, projectJsonFilename } from "../../db/db.js";
 import { getProjectJson } from "../../core/projectJsonFileOperator.js";
@@ -27,7 +28,7 @@ import { createNewComponent, removeComponent } from "../../core/componentOperati
 import { updateComponent, updateComponentPos } from "../../core/updateComponent.js";
 import { addLink, removeLink, addFileLink, removeFileLink } from "../../core/componentLinks.js";
 import { addInputFile, addOutputFile, removeInputFile, removeOutputFile } from "../../core/componentFiles.js";
-import { getComponentDir, readComponentJsonByID } from "../../core/componentJsonIO.js";
+import { getComponentDir, readComponentJsonByID, writeComponentJsonByID } from "../../core/componentJsonIO.js";
 import { getComponentDefaultName } from "../../core/workflowComponent.js";
 import { gitAdd, gitPromise } from "../../core/gitOperator2.js";
 import { enqueueProjectOperation } from "../../handlers/workflowEditor.js";
@@ -39,7 +40,7 @@ import { assertNotHeld, assertUnchangedSinceRefusal, nextHoldEnd, rememberRefusa
 import { FileUndo } from "../collab_core/fileUndo.js";
 import { applyAtomic, stepwiseHooks } from "../collab_core/revisionLog.js";
 import { assertFileName, componentDirs, fileToWrite, writeInPlace } from "../places.js";
-import { assertProperties } from "../properties.js";
+import { assertName, assertProperties } from "../properties.js";
 import { rootComponentID, notifyGui } from "./common.js";
 
 export const COMPONENT_TYPES = ["task", "if", "for", "while", "foreach", "PS", "workflow", "storage", "source", "viewer", "stepjob", "stepjobTask", "bulkjobTask", "break", "continue"];
@@ -60,13 +61,15 @@ export const OperationSchema = z.object({
     .describe("component properties to set, e.g. {script:'run.sh', host:'localhost', description:'what it does; people see it in the properties on the screen'}"),
   src: z.string().optional(),
   dst: z.string().optional(),
-  is_else: z.boolean().optional(),
+  is_else: z.boolean().optional()
+    .describe("add_link and remove_link from an if: true for the else branch; without it, the branch for a true condition"),
   src_file: z.string().optional(),
   dst_file: z.string().optional(),
   filename: z.string().optional()
     .describe("write_file only: the file to write in the component's folder"),
   content: z.string().optional()
-});
+    .describe("write_file only, required: the whole new content; '' makes the file empty")
+}).strict();
 
 /**
  * resolve '$ref' to a component ID and check that the ID exists, so the agent gets an
@@ -146,6 +149,25 @@ const REQUIRED = {
   remove_output_file: ["id", "name"],
   write_file: ["id", "filename"]
 };
+const OPTIONAL = {
+  add_component: ["ref", "parent_id", "name", "pos", "props"],
+  update_component: ["name", "props"],
+  add_link: ["is_else"],
+  remove_link: ["is_else"],
+  write_file: ["content"]
+};
+
+/**A field of another operation would be left out without a word. */
+function assertUsed(op) {
+  const used = ["op", ...REQUIRED[op.op], ...OPTIONAL[op.op] ?? []];
+  const unused = Object.keys(op).filter((key)=>{
+    return !used.includes(key) && ![undefined, null, "", false].includes(op[key]);
+  });
+  if (unused.length > 0)
+    throw Object.assign(new Error(`${op.op} does not use '${unused.join("', '")}'; it takes ${used.slice(1).join(", ")}`), { code: "UNUSED_FIELD" });
+  if (op.op === "write_file" && typeof op.content !== "string")
+    throw new Error("write_file: 'content' is required ('' makes the file empty)");
+}
 
 /**
  * Refuse a batch that cannot succeed before the first file is written: a missing parameter, or a
@@ -156,6 +178,8 @@ async function checkOperations(projectRootDir, operations) {
   const refs = {};
   for (const [i, op] of operations.entries()) {
     try {
+      assertUsed(op);
+
       for (const key of REQUIRED[op.op])
         need(op, key);
       [op.id, op.parent_id, op.src, op.dst].forEach(makeResolver(refs, known));
@@ -235,12 +259,48 @@ async function mergeAndUpdate(projectRootDir, id, op, undo) {
   if (op.name) {
     merged.name = op.name;
   }
+  if (merged.name !== current.name)
+    assertName(merged.name);
   const componentDir = await getComponentDir(projectRootDir, id, true);
   await assertProperties(projectRootDir, componentDir, current, op.props);
   if (typeof merged.name === "string" && path.basename(componentDir) !== merged.name)
     undo.willMove(componentDir, path.join(path.dirname(componentDir), merged.name));
   await updateComponent(projectRootDir, id, merged);
   return current;
+}
+
+/**WHEEL's own removal says nothing when there is no such link, and may take away half of another one. */
+async function assertLinked(projectRootDir, src, dst, isElse) {
+  const from = await readComponentJsonByID(projectRootDir, src);
+  const [asked, other] = isElse ? [from.else, from.next] : [from.next, from.else];
+  if (asked?.includes(dst))
+    return;
+  const hint = other?.includes(dst) ? `. There is one on the ${isElse ? "main" : "else"} branch: set is_else to ${!isElse}` : "";
+  throw Object.assign(new Error(`There is no such link${hint}`), { code: "NO_SUCH_LINK" });
+}
+
+/**An if can lead to the same component on both branches. WHEEL takes away the way back with the first of them. */
+async function keepOtherBranch(projectRootDir, src, dst) {
+  const from = await readComponentJsonByID(projectRootDir, src);
+  if (!from.next?.includes(dst) && !from.else?.includes(dst))
+    return;
+  const to = await readComponentJsonByID(projectRootDir, dst);
+  if (!to.previous.includes(src))
+    await writeComponentJsonByID(projectRootDir, dst, { ...to, previous: [...to.previous, src] });
+}
+
+async function isFileLinked(projectRootDir, src, srcFile, dst, dstFile) {
+  const from = await readComponentJsonByID(projectRootDir, src);
+  const named = (files)=>{
+    return files?.find((file)=>{
+      return file.name === srcFile;
+    });
+  };
+  //an outer component hands its input files on to its children
+  const targets = [...named(from.outputFiles)?.dst ?? [], ...named(from.inputFiles)?.forwardTo ?? []];
+  return targets.some((target)=>{
+    return target.dstNode === dst && target.dstName === dstFile;
+  });
 }
 
 async function writeComponentFile(projectRootDir, id, filename, content, undo) {
@@ -310,26 +370,39 @@ async function applyOperation(projectRootDir, op, refs, touchedParents, undo) {
     }
     case "add_link": {
       const [src, dst] = [R(need(op, "src")), R(need(op, "dst"))];
+      const from = await readComponentJsonByID(projectRootDir, src);
+      if (op.is_else && from.type !== "if")
+        throw new Error("is_else: only an if component has an else branch");
+      //asked again for an else link, WHEEL adds one on the main branch
+      if ((op.is_else ? from.else : from.next)?.includes(dst))
+        return { op: op.op, note: "This link was already there" };
       await addLink(projectRootDir, src, dst, Boolean(op.is_else));
       touchedParents.add(await linkLevel(projectRootDir, src, dst));
       return { op: op.op };
     }
     case "remove_link": {
       const [src, dst] = [R(need(op, "src")), R(need(op, "dst"))];
+      await assertLinked(projectRootDir, src, dst, Boolean(op.is_else));
       await removeLink(projectRootDir, src, dst, Boolean(op.is_else));
+      await keepOtherBranch(projectRootDir, src, dst);
       touchedParents.add(await linkLevel(projectRootDir, src, dst));
       return { op: op.op };
     }
     case "add_file_link": {
       const [src, dst] = [R(need(op, "src")), R(need(op, "dst"))];
       [need(op, "src_file"), need(op, "dst_file")].forEach(assertFileName);
+      //WHEEL would write the same link a second time
+      if (await isFileLinked(projectRootDir, src, op.src_file, dst, hasMagic(op.dst_file) ? "./" : op.dst_file))
+        return { op: op.op, note: "This file link was already there" };
       await addFileLink(projectRootDir, src, op.src_file, dst, op.dst_file);
       touchedParents.add(await linkLevel(projectRootDir, src, dst));
-      return { op: op.op };
+      return { op: op.op, ...hasMagic(op.dst_file) ? { note: `dst_file was saved as './': the files keep their names. '${op.dst_file}' is a pattern` } : {} };
     }
     case "remove_file_link": {
       const [src, dst] = [R(need(op, "src")), R(need(op, "dst"))];
-      await removeFileLink(projectRootDir, src, need(op, "src_file"), dst, need(op, "dst_file"));
+      if (!await isFileLinked(projectRootDir, src, need(op, "src_file"), dst, need(op, "dst_file")))
+        throw Object.assign(new Error(`There is no such file link from '${op.src_file}' to '${op.dst_file}'`), { code: "NO_SUCH_LINK" });
+      await removeFileLink(projectRootDir, src, op.src_file, dst, op.dst_file);
       touchedParents.add(await linkLevel(projectRootDir, src, dst));
       return { op: op.op };
     }
@@ -396,7 +469,7 @@ async function applyOperation(projectRootDir, op, refs, touchedParents, undo) {
 export const MAX_STEP_NOTIFY_MS = 2000;
 
 //reasons that an agent can act on; any other failure of a batch is BATCH_ROLLED_BACK
-const KEPT_CODES = ["NO_SUCH_COMPONENT", "OUTSIDE_PROJECT", "RESERVED_FILE", "INVALID_FILENAME", "IS_LINK", "NOT_A_FILE", "FILE_CHANGED", "INVALID_CONDITION", "STORAGE_NOT_ALLOWED"];
+const KEPT_CODES = ["NO_SUCH_COMPONENT", "OUTSIDE_PROJECT", "RESERVED_FILE", "INVALID_FILENAME", "IS_LINK", "NOT_A_FILE", "FILE_CHANGED", "INVALID_CONDITION", "STORAGE_NOT_ALLOWED", "NOT_A_PROPERTY", "INVALID_NAME", "UNUSED_FIELD", "NO_SUCH_LINK"];
 
 /**notify every touched workflow level, or the root level when nothing was touched */
 async function notifyLevels(projectRootDir, levels) {

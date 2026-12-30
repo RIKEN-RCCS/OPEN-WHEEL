@@ -5,7 +5,7 @@
   "scripts": {
     "start": "cd ../; npm start",
     "build": "cd ../; npm run build",
-    "test:pw:start": "docker compose up -d --build wheel_release_test wheel_release_test_server wheel_auth && npx wait-on http://localhost:8089 http://localhost:8090/login --timeout 600000",
+    "test:pw:start": "docker compose up -d --build wheel_release_test wheel_release_test_server wheel_auth && npx wait-on http://localhost:8089 http://localhost:8090/login --timeout 600000 && bash register-test-key.sh",
     "test:pw:run": "npx playwright test",
     "test:pw:remote": "npx dotenv -e playwright/remote/remote-e2e.env -- npx playwright test playwright/remote --headed",
     "test:pw:stop": "docker compose down",
