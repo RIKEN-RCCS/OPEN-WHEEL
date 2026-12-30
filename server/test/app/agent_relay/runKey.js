@@ -36,8 +36,10 @@ describe("key for one run", function () {
       });
     });
   };
+  //sshd hands its time zone on to a login, and reads the end of a key in that zone
+  const loginEnv = { PATH: process.env.PATH, SSH_CONNECTION: "127.0.0.1 1 127.0.0.1 2", ...(process.env.TZ ? { TZ: process.env.TZ } : {}) };
   const sh = (command)=>{
-    return spawnSync("sh", ["-c", command], { encoding: "utf8", env: { PATH: process.env.PATH, SSH_CONNECTION: "127.0.0.1 1 127.0.0.1 2" } });
+    return spawnSync("sh", ["-c", command], { encoding: "utf8", env: loginEnv });
   };
   const quoted = ()=>{
     return `"${dir}"`;
@@ -122,7 +124,7 @@ describe("key for one run", function () {
     const all = (make)=>{
       return Promise.all(more.map((k)=>{
         return new Promise((resolve)=>{
-          spawn("sh", ["-c", make(k)], { env: { PATH: process.env.PATH, SSH_CONNECTION: "127.0.0.1 1 2 3" } }).on("close", resolve);
+          spawn("sh", ["-c", make(k)], { env: loginEnv }).on("close", resolve);
         });
       }));
     };

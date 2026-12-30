@@ -6,9 +6,9 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { Server } from "socket.io";
 import { io } from "socket.io-client";
-import { enablePersonMessages, registerPersonMessage } from "../../../app/mcp/personMessage.js";
 
 describe("messages to the AI agent follow the MCP switch", ()=>{
+  let enablePersonMessages;
   let http;
   let server;
   let sockets;
@@ -21,10 +21,13 @@ describe("messages to the AI agent follow the MCP switch", ()=>{
     return socket;
   };
   beforeEach(async ()=>{
+    //a copy of its own: another test in the same process may have turned MCP on already
+    const copy = await import("../../../app/mcp/personMessage.js?switch");
+    enablePersonMessages = copy.enablePersonMessages;
     sockets = [];
     http = createServer();
     server = new Server(http);
-    server.on("connection", registerPersonMessage);
+    server.on("connection", copy.registerPersonMessage);
     await new Promise((resolve)=>{
       http.listen(0, "127.0.0.1", resolve);
     });
