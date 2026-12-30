@@ -10,7 +10,7 @@ import { resetStore } from "../helpers/store.js";
 //project files) are checked by the server tests (T1); here, what the screen sends and shows.
 
 const projects = [
-  { id: "p1", name: "TestProject", description: "TestDescription", path: "/home/user/TestProject.wheel", state: "not-started" },
+  { id: "p1", editRevision: 3, name: "TestProject", description: "TestDescription", path: "/home/user/TestProject.wheel", state: "not-started" },
   { id: "p2", name: "TestProject2", description: "TestDescription2", path: "/home/user/TestProject2.wheel", state: "not-started" }
 ];
 
@@ -192,7 +192,7 @@ describe("home screen", ()=>{
       await input.setValue("changeProjectName");
       await input.trigger("keyup", { key: "Enter" });
       await flushPromises();
-      expect(sent("renameProject")).toEqual([["renameProject", "p1", "changeProjectName", "/home/user/TestProject.wheel", expect.any(Function)]]);
+      expect(sent("renameProject")).toEqual([["renameProject", "p1", "changeProjectName", "/home/user/TestProject.wheel", { id: "p1", revision: 3 }, expect.any(Function)]]);
     });
     it("shows the renamed project when the server sends the new list", async ()=>{
       const renamed = structuredClone(projects);
@@ -209,7 +209,7 @@ describe("home screen", ()=>{
       await textarea.setValue("change-TestDescription");
       await inDocument(sel("home-project_description_textarea_ok-btn")).trigger("click");
       await flushPromises();
-      expect(sent("updateProjectDescription")).toEqual([["updateProjectDescription", "/home/user/TestProject.wheel", "change-TestDescription", expect.any(Function)]]);
+      expect(sent("updateProjectDescription")).toEqual([["updateProjectDescription", "/home/user/TestProject.wheel", "change-TestDescription", { id: "p1", revision: 3 }, expect.any(Function)]]);
       //the list is read again after the update
       expect(sent("getProjectList").length).toBeGreaterThan(1);
     });

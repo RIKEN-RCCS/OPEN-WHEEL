@@ -124,6 +124,40 @@ describe.each(cases)("file area ($type)", ({ type, dir, mode, values = {} })=>{
       return e.name;
     })).toEqual([name]);
   });
+  it.each([
+    ["new_file", "createNewFile"],
+    ["new_dir", "createNewDir"]
+  ])("does not allow ok in the %s dialog until the name is valid", async (button, event)=>{
+    await wrapper.find(sel(`file_browser-${button}-btn`)).trigger("click");
+    await flushPromises();
+    const input = inDocument(`${sel("file_browser-input-text_field")} input`);
+    const ok = inDocument(sel("file_browser-dialog-dialog")).element.querySelector("button");
+    expect(ok.textContent).toContain("ok");
+    expect(ok.disabled).toBe(true);
+
+    for (const name of ["a*b", "a?b", "a:b"]) {
+      await input.setValue(name);
+      await flushPromises();
+      expect(ok.disabled, name).toBe(true);
+    }
+    await input.setValue("valid");
+    await flushPromises();
+    expect(ok.disabled).toBe(false);
+    expect(emit.mock.calls.map((c)=>{
+      return c[0];
+    })).not.toContain(event);
+  });
+  it("shows the expand icon next to an empty directory, and not next to a file", async ()=>{
+    await create("new_dir", "empty");
+    const items = wrapper.findAll(`${sel("file_browser-treeview-treeview")} .v-list-item`);
+    const [dirItem, fileItem] = ["empty", "existing.txt"].map((name)=>{
+      return items.find((e)=>{
+        return e.text().includes(name);
+      });
+    });
+    expect(dirItem.find(sel("inner_treeview-expand-icon")).exists()).toBe(true);
+    expect(fileItem.find(sel("inner_treeview-expand-icon")).exists()).toBe(false);
+  });
   it("does not create a file with the name of an existing one", async ()=>{
     await create("new_file", "existing.txt");
     expect(emit.mock.calls.map((c)=>{

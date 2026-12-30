@@ -17,6 +17,20 @@
       :stroke-width="borderWidth"
       :stroke-dasharray="isCut ? '5,5' : null"
     />
+    <rect
+      v-if="isMarkedForAgent"
+      :x="componentPos.x-boxWidth/2-6"
+      :y="componentPos.y-textHeight/2-6"
+      :width="boxWidth + 12"
+      :height="boxHeight + 12"
+      rx="4"
+      fill="#ff9800"
+      fill-opacity="0.35"
+      stroke="#ff9800"
+      stroke-width="4"
+      pointer-events="none"
+      data-cy="component-marked_for_agent-rect"
+    />
     <component-header
       :center="componentPos"
       :name="componentData.name"
@@ -76,6 +90,7 @@
 <script>
 "use strict";
 import { mapActions, mapState, mapMutations } from "vuex";
+import { agentMarks } from "../../lib/agentMarks.js";
 import { startDrag, calcDrag } from "../../lib/dragUtils.js";
 import ComponentHeader from "./componentHeader.vue";
 import InputOutputFileBox from "./inputOutputFileBox.vue";
@@ -138,6 +153,9 @@ export default {
   },
   computed: {
     ...mapState(["currentZoom"]),
+    isMarkedForAgent() {
+      return agentMarks.ids.includes(this.componentData.ID);
+    },
     center() {
       return this.componentPos;
     },

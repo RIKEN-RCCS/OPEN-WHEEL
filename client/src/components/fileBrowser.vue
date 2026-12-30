@@ -430,7 +430,14 @@ export default {
       if (["running", "preparing"].includes(this.projectState)) {
         return;
       }
-      for (const file of event.files) {
+      //a file attached in the chat with the AI agent carries its own settings
+      const files = [...event.files].filter((file)=>{
+        return file.meta?.chatFile === undefined;
+      });
+      if (files.length === 0) {
+        return;
+      }
+      for (const file of files) {
         file.meta.currentDir = this.currentDir;
         file.meta.orgName = file.name;
         file.meta.projectRootDir = this.projectRootDir;
@@ -512,30 +519,39 @@ export default {
         return;
       }
       if (this.dialog.submitEvent === "remove") {
-        SIO.emitGlobal("removeFile", this.projectRootDir, this.activeItem.id, (rt)=>{
+        const target = this.activeItem; //another item can be selected before the answer arrives
+        SIO.emitGlobal("removeFile", this.projectRootDir, target.id, (rt)=>{
           if (!rt) {
             console.log(rt);
             return;
           }
-          removeItem(this.items, this.activeItem.id);
+          removeItem(this.items, target.id);
           this.updateScriptCandidate();
+          const active = this.activeItem?.id;
+          if (active && active !== target.id && !active.startsWith(target.id + this.pathSep)) {
+            return; //keep the selection made meanwhile
+          }
           this.commitSelectedFile(null);
           this.currentDir = this.selectedComponent?.type === "storage" ? this.storagePath : this.selectedComponentAbsPath;
           this.activeItem = null;
         });
       } else if (this.dialog.submitEvent === "rename") {
         const newName = this.dialog.inputField;
-        const oldName = this.activeItem.name;
+        const target = this.activeItem; //as above
+        const oldName = target.name;
 
-        SIO.emitGlobal("renameFile", this.projectRootDir, this.activeItem.path, this.activeItem.name, newName, (rt)=>{
+        SIO.emitGlobal("renameFile", this.projectRootDir, target.path, target.name, newName, (rt)=>{
           if (!rt) {
             console.log(rt);
             return;
           }
-          this.activeItem.name = newName;
+          const stillSelected = this.activeItem?.id === target.id;
+          target.name = newName;
           const re = new RegExp(oldName + "$");
-          this.activeItem.id = this.activeItem.id.replace(re, newName);
-          this.updateSelected(this.activeItem);
+          target.id = target.id.replace(re, newName);
+          if (stillSelected) {
+            this.updateSelected(target);
+          }
           this.updateScriptCandidate();
         });
       } else if (this.dialog.submitEvent === "createNewFile" || this.dialog.submitEvent === "createNewDir") {

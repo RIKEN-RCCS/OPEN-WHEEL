@@ -158,3 +158,28 @@ describe("property panel input/output labels (task)", ()=>{
     wrapper.unmount();
   });
 });
+
+describe("property panel source script (task)", ()=>{
+  it("disappears when use job scheduler is switched off, and comes back when it is switched on", async ()=>{
+    const { wrapper } = await open(makeComponent("task", { host: "testHost", useJobScheduler: true }));
+    const schedulerSwitch = wrapper.find(`${sel("component_property-job_scheduler-switch")} input`);
+    expect(wrapper.find(sel("component_property-source_script-text_field")).exists()).toBe(true);
+    await schedulerSwitch.setValue(false);
+    await flushPromises();
+    expect(wrapper.find(sel("component_property-source_script-text_field")).exists()).toBe(false);
+    await schedulerSwitch.setValue(true);
+    await flushPromises();
+    expect(wrapper.find(sel("component_property-source_script-text_field")).exists()).toBe(true);
+    wrapper.unmount();
+  });
+});
+
+describe("property panel step number (stepjobTask)", ()=>{
+  it("shows the step number that the server calculated, and it can not be edited", async ()=>{
+    const { wrapper } = await open(makeComponent("stepjobTask", { stepnum: 1, useDependency: true }), "component_property-stepjob_task-panel_title");
+    const input = wrapper.find(`${sel("component_property-step_number-text_field")} input`);
+    expect(input.element.value).toBe("1");
+    expect(input.attributes("readonly")).toBeDefined();
+    wrapper.unmount();
+  });
+});

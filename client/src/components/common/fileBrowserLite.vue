@@ -65,7 +65,7 @@ export default {
       withCurrentDir: this.withCurrentDir
     };
     SIO.emitGlobal("getFileList", null, msg, (fileList)=>{
-      this.root = this.requestRoot || fileList[0].path || "/";
+      this.root = this.requestRoot || fileList[0]?.path || "/";
       const pathSep = this.root[0] === "/" ? "/" : "\\";
       this.items.splice(0, this.items.length, ...fileList.map(fileListModifier.bind(null, pathSep)));
     });

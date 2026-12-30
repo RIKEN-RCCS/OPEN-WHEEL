@@ -209,3 +209,53 @@ describe("remote host settings", ()=>{
       .includes("existingHost")).toBe(!removed);
   });
 });
+
+//settings that are only in some hosts: all of them must come back when the dialog is opened again
+describe("remote host settings of a host with a job scheduler", ()=>{
+  const full = { ...existing, id: "h2", name: "fullHost", port: 2222, keyFile: "/home/alice/.ssh/id_test", queue: ["small", "large"], useBulkjob: true, useStepjob: true, sharedHost: "existingHost", sharedPath: "/shared" };
+  let wrapper;
+  beforeEach(async ()=>{
+    stubEmitGlobal({
+      getJobSchedulerLabelList: ()=>{
+        return ["PBSPro", "SLURM"];
+      },
+      getHostList: ()=>{
+        return [structuredClone(existing), structuredClone(full)];
+      }
+    });
+    wrapper = await mountInApp(RemotehostManager, { store: resetStore({}) });
+  });
+  afterEach(()=>{
+    wrapper.unmount();
+  });
+
+  /**
+   * row of the host in the list
+   * @returns {object} wrapper of the row
+   */
+  function row() {
+    return wrapper.findAll(`${sel("remotehost-items-data_table")} tbody tr`).find((e)=>{
+      return e.text().includes("fullHost");
+    });
+  }
+  it("lists host name, user, port and private key", ()=>{
+    const cells = row().findAll("td")
+      .map((e)=>{
+        return e.text();
+      });
+    expect(cells).toEqual(expect.arrayContaining(["fullHost", "example.com", "alice", "2222", "/home/alice/.ssh/id_test"]));
+  });
+  it("shows the stored key, scheduler, queues, bulk and step job and shared path in the edit dialog", async ()=>{
+    await row().find(sel("action_row-edit-btn"))
+      .trigger("click");
+    await flushPromises();
+    expect(inDocument(`${sel("add_new_host-private_key_path-text_field")} input`).element.value).toBe("/home/alice/.ssh/id_test");
+    expect(inDocument(`${sel("add_new_host-shared_path_on_shared_host-text_field")} input`).element.value).toBe("/shared");
+    expect(inDocument(sel("add_new_host-job_schedulers-select")).text()).toContain("PBSPro");
+    expect(inDocument(sel("add_new_host-shared_host-select")).text()).toContain("existingHost");
+    expect(inDocument(sel("add_new_host-available_queues-combobox")).text()).toContain("small");
+    expect(inDocument(sel("add_new_host-available_queues-combobox")).text()).toContain("large");
+    expect(inDocument(`${sel("add_new_host-use_bulkjob-checkbox")} input`).element.checked).toBe(true);
+    expect(inDocument(`${sel("add_new_host-use_stepjob-checkbox")} input`).element.checked).toBe(true);
+  });
+});

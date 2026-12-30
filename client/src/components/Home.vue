@@ -92,6 +92,7 @@
       >
         <template #item.name="props">
           <inline-editor
+            :key="'name-' + props.item.id + '-' + props.item.editRevision"
             :current-value="props.item.name"
             data-cy-prefix="home-project_name"
             :additional-rules="[required, isValidName]"
@@ -100,6 +101,7 @@
         </template>
         <template #item.description="props">
           <inline-editor
+            :key="'description-' + props.item.id + '-' + props.item.editRevision"
             :current-value="props.item.description"
             text-area
             data-cy-prefix="home-project_description"
@@ -447,9 +449,9 @@ export default {
         console.log("project name not changed");
       } else {
         const description = newVal.trimEnd();
-        SIO.emitGlobal("updateProjectDescription", item.path, description, (rt)=>{
+        SIO.emitGlobal("updateProjectDescription", item.path, description, { id: item.id, revision: item.editRevision }, (rt)=>{
           if (!rt) {
-            console.log("update description failed", item.path, description);
+            this.showSnackbar({ message: "Project changed. Review the latest version before saving again.", timeout: 6000 });
           }
           this.forceUpdateProjectList();
         });
@@ -459,10 +461,10 @@ export default {
       if (newVal === item.name) {
         console.log("project name not changed");
       } else {
-        SIO.emitGlobal("renameProject", item.id, newVal, item.path, (rt)=>{
+        SIO.emitGlobal("renameProject", item.id, newVal, item.path, { id: item.id, revision: item.editRevision }, (rt)=>{
           console.log("renameProject called", item.id, newVal, item.path);
           if (!rt) {
-            console.log("rename failed", item.id, newVal, item.path);
+            this.showSnackbar({ message: "Project changed. Review the latest version before saving again.", timeout: 6000 });
             this.forceUpdateProjectList();
             return;
           }
