@@ -125,19 +125,3 @@ jobs:
             fi
           } >> "$GITHUB_STEP_SUMMARY"
           echo "DEBUG: step summary write exit code: $?, file now has $(wc -l < "$GITHUB_STEP_SUMMARY") lines"
-  backup:
-    #only for a push: in a call from ci.yml (pull request), github.ref_name is not a branch
-    if: github.repository == 'RIKEN-RCCS/OPEN-WHEEL' && github.event_name == 'push'
-    needs: ["test"]
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - run: echo push to ${BRANCH_NAME}
-      - name: push to gitlab for backup
-        env:
-          BRANCH_NAME: ${{ github.ref_name }}
-          GITLAB_ACCESS_TOKEN: ${{ secrets.GITLAB_ACCESS_TOKEN }}
-        run: |
-          git push https://oauth2:${GITLAB_ACCESS_TOKEN}@gitlab.com/aicshud/WHEEL.git HEAD:${BRANCH_NAME}
