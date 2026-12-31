@@ -56,16 +56,21 @@ export function unsupportedSsh(host) {
 }
 
 //WHEEL stores readyTimeout in ms. The wrapper watchdog takes whole seconds.
+//The default is as long as in sshManager.js: the login may wait for a person on the signer page,
+//which asks for up to 60 s (WHEEL_AGENT_RELAY_REQUEST_TIMEOUT).
 export function sshTimeout(settings) {
   const ms = settings.readyTimeout;
-  return Number.isFinite(ms) && ms > 0 ? Math.min(120, Math.ceil(ms / 1000)) : 10;
+  return Number.isFinite(ms) && ms > 0 ? Math.min(120, Math.ceil(ms / 1000)) : 120;
 }
 
-function noninteractive(settings) {
+export function noninteractive(settings) {
   if (unsupportedSsh(settings))
     throw agentKeyRequired(settings);
   assertHostText(settings);
   settings.sshOpt = ["-oStrictHostKeyChecking=yes", "-oBatchMode=yes", "-oPreferredAuthentications=publickey", "-oIdentityFile=none", "-oForwardAgent=no"];
+  //ssh uses this up to the key exchange, not while a person answers: a host that is silent still fails early
+  if (!(settings.readyTimeout > 0))
+    settings.sshOpt.push("-oConnectTimeout=10");
   return settings;
 }
 
