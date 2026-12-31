@@ -19,7 +19,7 @@ import { getDateString, writeJsonWrapper } from "../lib/utility.js";
 import { sanitizePath, convertPathSep, replacePathsep } from "./pathUtils.js";
 import { readJsonGreedy } from "./fileUtils.js";
 import { addX } from "./fileUtils.js";
-import { deliverFile, deliverFilesOnRemote, deliverFilesFromRemote, deliverFilesFromHPCISS, deliverFilesLocalToRemoteShared, deliverFilesRemoteToLocalShared, deliverFilesBetweenRemotes } from "./deliverFile.js";
+import { deliverFile, splitNestedDeliveries, makeRealDir, deliverFilesOnRemote, deliverFilesFromRemote, deliverFilesFromHPCISS, deliverFilesLocalToRemoteShared, deliverFilesRemoteToLocalShared, deliverFilesBetweenRemotes } from "./deliverFile.js";
 import { paramVecGenerator, getParamSize, getFilenames, getParamSpacev2 } from "./parameterParser.js";
 import { isLocal } from "../../../common/checkComponent.js";
 import { isSameRemoteHost, translateSharedPath } from "./componentHostOperations.js";
@@ -2059,6 +2059,7 @@ class Dispatcher extends EventEmitter {
 
     //actual deliver file process
     const p2 = [];
+    const localDeliveries = [];
     for (const recipe of deliverRecipes) {
       if (recipe.fromHPCISS || recipe.fromHPCISStar) {
         p2.push({ promise: deliverFilesFromHPCISS(recipe, this.projectRootDir), mandatory: recipe.mandatory });
@@ -2086,9 +2087,18 @@ class Dispatcher extends EventEmitter {
           if (hasGlob || recipe.dstName.endsWith(path.posix.sep) || recipe.dstName.endsWith(path.win32.sep)) {
             newPath = path.resolve(newPath, srcFile);
           }
-          p2.push({ promise: deliverFile(oldPath, newPath, recipe.forceCopy), mandatory: recipe.mandatory });
+          localDeliveries.push({ src: oldPath, dst: newPath, forceCopy: recipe.forceCopy, mandatory: recipe.mandatory });
         }
       }
+    }
+    //a directory delivered as a link must not get the files delivered under it by another recipe,
+    //or they are written into the directory of the upstream component
+    const { dirs, deliveries } = await splitNestedDeliveries(localDeliveries, [componentJsonFilename]);
+    for (const dir of dirs) {
+      await makeRealDir(dir);
+    }
+    for (const e of deliveries) {
+      p2.push({ promise: deliverFile(e.src, e.dst, e.forceCopy), mandatory: e.mandatory });
     }
     const settled = await Promise.allSettled(p2.map((e)=>{
       return e.promise;

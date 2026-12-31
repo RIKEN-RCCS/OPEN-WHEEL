@@ -26,7 +26,7 @@ const _internal = {
  */
 _internal.promisifiedGit = async function (cwd, args, rootDir) {
   return new Promise((resolve, reject)=>{
-    const cp = _internal.spawn("git", args, { cwd: path.resolve(cwd), env: process.env, shell: true });
+    const cp = _internal.spawn("git", args, { cwd: path.resolve(cwd), env: process.env });
     _internal.getLogger(rootDir).trace(`git ${args.join(" ")} called at ${cwd}`);
     let output = "";
     cp.stdout.on("data", (data)=>{
@@ -171,7 +171,7 @@ async function gitInit(rootDir, user, mail) {
  * @param {string[]} additionalOption - additional option for git commit
  */
 _internal.gitCommit = async function (rootDir, message = "save project", additionalOption = []) {
-  return _internal.gitPromise(rootDir, ["commit", "-m", `"${message}"`, ...additionalOption], rootDir)
+  return _internal.gitPromise(rootDir, ["commit", "-m", message, ...additionalOption], rootDir)
     .catch((err)=>{
       if (!/(no changes|nothing)( added | )to commit/m.test(err.message)) {
         throw err;
@@ -275,7 +275,7 @@ _internal.gitStatus = async function (rootDir, pathspec) {
  * @returns {Promise} - resolved when git clean done
  */
 async function gitClean(rootDir, pathspec) {
-  const opt = ["clean", "-df", "-e wheel.log"];
+  const opt = ["clean", "-df", "-e", "wheel.log"];
   if (typeof pathspec === "string") {
     opt.push("--");
     opt.push(pathspec);
