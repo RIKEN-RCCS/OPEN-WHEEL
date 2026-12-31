@@ -7,7 +7,7 @@ import * as remoteShell from "../mcp/collab_core/remoteShell.js";
 import { notifyUser as tellPerson } from "../logSettings.js";
 import { recordConditionIssue } from "../mcp/collab_core/componentLog.js";
 import { deliverJobFile } from "../mcp/collab_core/localJob.js";
-import { assertCaseFolder, assertPlainNames, within } from "../mcp/collab_core/runPlaces.js";
+import { assertCaseFolder, assertPlainNames, isReservedName, mayReplace, within } from "../mcp/collab_core/runPlaces.js";
 import { allEnded, fillTemplate } from "../mcp/collab_core/templates.js";
 import { closeTemplates } from "../mcp/collab_core/expressions.js";
 import fs from "fs-extra";
@@ -27,7 +27,7 @@ import { getDateString, writeJsonWrapper } from "../lib/utility.js";
 import { sanitizePath, convertPathSep, replacePathsep } from "./pathUtils.js";
 import { readJsonGreedy } from "./fileUtils.js";
 import { addX } from "./fileUtils.js";
-import { deliverFile, deliverFilesOnRemote, deliverFilesFromRemote, deliverFilesFromHPCISS, deliverFilesLocalToRemoteShared, deliverFilesRemoteToLocalShared, deliverFilesBetweenRemotes } from "./deliverFile.js";
+import { deliverFile, splitNestedDeliveries, makeRealDir, deliverFilesOnRemote, deliverFilesFromRemote, deliverFilesFromHPCISS, deliverFilesLocalToRemoteShared, deliverFilesRemoteToLocalShared, deliverFilesBetweenRemotes } from "./deliverFile.js";
 import { paramVecGenerator, getParamSize, getFilenames, getParamSpacev2 } from "./parameterParser.js";
 import { isLocal } from "../../../common/checkComponent.js";
 import { isSameRemoteHost, translateSharedPath } from "./componentHostOperations.js";
@@ -2100,6 +2100,7 @@ class Dispatcher extends EventEmitter {
 
     //actual deliver file process
     const p2 = [];
+    const localDeliveries = [];
     for (const recipe of deliverRecipes) {
       if (recipe.fromHPCISS || recipe.fromHPCISStar) {
         p2.push({ promise: deliverFilesFromHPCISS(recipe, this.projectRootDir), mandatory: recipe.mandatory });
@@ -2127,9 +2128,29 @@ class Dispatcher extends EventEmitter {
           if (hasGlob || recipe.dstName.endsWith(path.posix.sep) || recipe.dstName.endsWith(path.win32.sep)) {
             newPath = path.resolve(newPath, srcFile);
           }
-          p2.push({ promise: deliverJobFile(deliverFile, this.projectRootDir, recipe, oldPath, newPath), mandatory: recipe.mandatory });
+          localDeliveries.push({ src: oldPath, dst: newPath, recipe, mandatory: recipe.mandatory });
         }
       }
+    }
+    //a directory delivered as a link must not get the files delivered under it by another recipe,
+    //or they are written into the directory of the upstream component
+    const { dirs, deliveries } = await splitNestedDeliveries(localDeliveries, [componentJsonFilename]);
+    for (const dir of dirs) {
+      //makeRealDir removes what is there. Outside of the component it may not; deliverJobFile then refuses the files
+      const isAllowed = localDeliveries.some(({ recipe })=>{
+        return mayReplace(recipe.dstRoot, dir);
+      });
+      if (isAllowed) {
+        await makeRealDir(dir);
+      }
+    }
+    for (const e of deliveries) {
+      //found in a directory that was split, not named by anyone
+      if (!localDeliveries.includes(e) && isReservedName(path.basename(e.dst))) {
+        logWarn(this.projectRootDir, `${this.cwfDir}/${component.name}`, "not delivered with the rest of its directory:", e.src);
+        continue;
+      }
+      p2.push({ promise: deliverJobFile(deliverFile, this.projectRootDir, e.recipe, e.src, e.dst), mandatory: e.mandatory });
     }
     const settled = await Promise.allSettled(p2.map((e)=>{
       return e.promise;
