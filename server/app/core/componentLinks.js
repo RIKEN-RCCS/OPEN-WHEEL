@@ -48,10 +48,9 @@ export async function addLink(projectRootDir, src, dst, isElse = false) {
     err.code = "ELINK";
     return Promise.reject(err);
   }
-  if (isElse && !srcJson.else.includes(dst)) {
-    srcJson.else.push(dst);
-  } else if (!srcJson.next.includes(dst)) {
-    srcJson.next.push(dst);
+  const links = isElse ? srcJson.else : srcJson.next;
+  if (!links.includes(dst)) {
+    links.push(dst);
   }
   await _internal.writeComponentJson(projectRootDir, srcDir, srcJson);
   if (!dstJson.previous.includes(src)) {

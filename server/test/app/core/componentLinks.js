@@ -97,6 +97,23 @@ describe("componentLinks tests", ()=>{
       expect(dstJson.previous).to.include("src123");
     });
 
+    it("should not add the then side when the same else link is added twice", async ()=>{
+      getComponentDirStub.withArgs("/path/to/project", "src123", true).resolves("/path/to/src");
+      getComponentDirStub.withArgs("/path/to/project", "dst123", true).resolves("/path/to/dst");
+      const srcJson = { name: "srcIf", type: "if", next: [], else: [], previous: [] };
+      const dstJson = { name: "dstTask", type: "task", next: [], else: [], previous: [] };
+      readComponentJsonStub.withArgs("/path/to/src").resolves(srcJson);
+      readComponentJsonStub.withArgs("/path/to/dst").resolves(dstJson);
+      writeComponentJsonStub.resolves();
+
+      await addLink("/path/to/project", "src123", "dst123", true);
+      await addLink("/path/to/project", "src123", "dst123", true);
+
+      expect(srcJson.else).to.deep.equal(["dst123"]);
+      expect(srcJson.next).to.deep.equal([]);
+      expect(dstJson.previous).to.deep.equal(["src123"]);
+    });
+
     it("should call updateStepNumber if both components are stepjobTask", async ()=>{
       getComponentDirStub.withArgs("/path/to/project", "src123", true).resolves("/path/to/src");
       getComponentDirStub.withArgs("/path/to/project", "dst123", true).resolves("/path/to/dst");

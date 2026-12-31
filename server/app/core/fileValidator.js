@@ -15,6 +15,7 @@ import { readJsonGreedy } from "./fileUtils.js";
 import { remoteHost } from "../db/db.js";
 import { getSsh, hasEntry } from "./sshManager.js";
 import { getChildren } from "./workflowUtil.js";
+import { isValidParamAxis } from "./parameterParser.js";
 
 const _internal = {
   getLogger,
@@ -127,9 +128,10 @@ export async function checkPSSettingFile(projectRootDir, component) {
   if (!stat.isFile()) {
     return Promise.reject(new Error(`parameter setting file is not file ${filename}`));
   }
+  let PSSetting;
   try {
     const retry = process.env.NODE_ENV === "test" ? 0 : undefined;
-    const PSSetting = await _internal.readJsonGreedy(filename, retry);
+    PSSetting = await _internal.readJsonGreedy(filename, retry);
     _internal.validate(PSSetting);
   } catch (e) {
     if (e instanceof SyntaxError) {
@@ -141,6 +143,14 @@ export async function checkPSSettingFile(projectRootDir, component) {
     logger.debug(`validation error for ${component.name} (${component.ID}) :\n`, _internal.validate.errors);
     err.errors = _internal.validate.errors;
     return Promise.reject(err);
+  }
+  //same rule as the start, end and step of a for component
+  const params = Array.isArray(PSSetting?.params) ? PSSetting.params : [];
+  const invalidAxis = params.find((e)=>{
+    return e.type === "min-max-step" && !isValidParamAxis(e.min, e.max, e.step);
+  });
+  if (invalidAxis) {
+    return Promise.reject(new Error(`parameter ${invalidAxis.keyword} never ends: min=${invalidAxis.min}, max=${invalidAxis.max}, step=${invalidAxis.step}`));
   }
   return true;
 }

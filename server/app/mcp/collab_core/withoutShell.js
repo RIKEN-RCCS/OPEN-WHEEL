@@ -12,23 +12,16 @@ import { promisify } from "node:util";
 //subcommands whose arguments after "--" are paths. ":(top)x" or "*.txt" is a file name there, too
 const PATHS = ["add", "checkout", "clean", "commit", "diff", "reset", "rm"];
 
-/**
- * What a shell made of the arguments that WHEEL gives, for names without special characters:
- * quotes around a commit message go away, "-e wheel.log" is two arguments, an empty one is none.
- */
+/**An empty argument is none, except for a commit message. Names after "--" are taken as they are. */
 export function gitArguments(args) {
-  const list = args.flatMap((arg, i)=>{
-    if (args[0] === "commit" && args[i - 1] === "-m")
-      return [arg.replace(/^"([\s\S]*)"$/, "$1")];
-    if (args[0] === "clean" && arg === "-e wheel.log")
-      return ["-e", "wheel.log"];
-    return arg === "" ? [] : [arg];
+  const list = args.filter((arg, i)=>{
+    return arg !== "" || args[i - 1] === "-m";
   });
   const literal = args[0] === "status" || (PATHS.includes(args[0]) && args.includes("--"));
   return literal ? ["--literal-pathspecs", ...list] : list;
 }
 
-/**In place of child_process.spawn in core/gitOperator2.js, which passes shell: true. */
+/**In place of child_process.spawn in core/gitOperator2.js. */
 export function spawnGit(command, args, options) {
   return spawn(command, gitArguments(args), { ...options, shell: false });
 }

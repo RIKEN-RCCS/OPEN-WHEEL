@@ -161,6 +161,19 @@ describe("UT for parameterParser", ()=>{
         { target: "valid3", files: ["*.log"], type: "file", list: ["file3.log"] }
       ]);
     });
+    it("should throw an error that names the parameter and the glob if the glob matches no file", async function () {
+      const paramSpace = [
+        { keyword: "fileParam", type: "file", files: ["nomatch*"] }
+      ];
+      let err = null;
+      try {
+        await getParamSpacev2(paramSpace, testDir);
+      } catch (e) {
+        err = e;
+      }
+      expect(err).to.be.an("error");
+      expect(err.message).to.include("fileParam").and.to.include("nomatch*");
+    });
   });
   describe("#getFilenames", ()=>{
     it("should return an array of filenames when file type parameters exist", ()=>{
@@ -473,6 +486,9 @@ describe("UT for parameterParser", ()=>{
       expect(isValidParamAxis(5, 5, 1)).to.equal(true);
       expect(isValidParamAxis(0, 0, -1)).to.equal(true);
       expect(isValidParamAxis(-3.5, -3.5, 2)).to.equal(true);
+    });
+    it("returns false when min and max are the same and step is 0", ()=>{
+      expect(isValidParamAxis(1, 1, 0)).to.equal(false);
     });
     it("returns false for increasing range with non-positive step", ()=>{
       expect(isValidParamAxis(1, 10, 0)).to.equal(false);

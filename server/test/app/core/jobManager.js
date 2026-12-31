@@ -594,6 +594,31 @@ describe("#createRequest", ()=>{
     expect(result.numAllowFirstFewEmptyOutput).to.equal(3);
     expect(result.allowEmptyOutput).to.be.true;
   });
+
+  //several Slurm jobs are watched by one sacct command. rwatchd trims the delimiter and joins the
+  //job IDs with it, and builds the RegExp from reRunning without any flag.
+  describe("SLURM of server/app/db/jobScheduler.json with several jobs watched at once", ()=>{
+    const SLURM = JSON.parse(readFileSync(new URL("../../../app/db/jobScheduler.json", import.meta.url), "utf8")).SLURM;
+    let requests;
+    beforeEach(()=>{
+      requests = ["101", "102", "103"].map((jobID)=>{
+        return createRequestFunc(hostinfo, { jobID, type: "task" }, SLURM);
+      });
+    });
+    it("should pass every job ID to sacct", ()=>{
+      const delimiter = requests[0].delimiter.trim();
+      const cmd = `${requests[0].cmd.trim()} ${requests.map((e)=>{
+        return e.argument;
+      }).join(delimiter)}`;
+      expect(cmd).to.match(/ -j 101,102,103$/);
+    });
+    it("should judge a job that is not on the first line as running", ()=>{
+      const output = "101,COMPLETED\n102,RUNNING\n103,PENDING";
+      expect(new RegExp(requests[0].re).test(output)).to.be.false;
+      expect(new RegExp(requests[1].re).test(output)).to.be.true;
+      expect(new RegExp(requests[2].re).test(output)).to.be.true;
+    });
+  });
 });
 
 describe("#registerJob", ()=>{

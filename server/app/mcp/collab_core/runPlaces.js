@@ -14,6 +14,11 @@ import path from "node:path";
 
 const RECORDS = ["cmp.wheel.json", "prj.wheel.json"];
 
+/**@returns {boolean} - whether a file of this name belongs to WHEEL or git and is never delivered on its own */
+export const isReservedName = (name)=>{
+  return name === ".git" || RECORDS.includes(name);
+};
+
 export class OutsideComponent extends Error {
   constructor(target, folder) {
     super(`'${path.basename(target)}' (from the settings of '${path.basename(folder)}') is not a place for files inside the folder of that component. The run was ended before anything was written there. Correct the file name.`);
@@ -56,7 +61,7 @@ export function within(folder, target, how, orFolder = false) {
   if (how === "read")
     return target;
   const names = path.relative(folder, target).split(path.sep);
-  if (names.includes(".git") || RECORDS.includes(names.at(-1)))
+  if (names.includes(".git") || isReservedName(names.at(-1)))
     throw new OutsideComponent(target, folder);
   const realFolder = realpath(folder);
   if (realFolder === null)
@@ -73,6 +78,18 @@ export function within(folder, target, how, orFolder = false) {
   if (how === "replace" && fs.lstatSync(target, { throwIfNoEntry: false })?.isDirectory() && fs.existsSync(path.join(target, RECORDS[0])))
     throw new OutsideComponent(target, folder);
   return target;
+}
+
+/**@returns {boolean} - whether target is a place in folder where something may be replaced */
+export function mayReplace(folder, target) {
+  try {
+    within(folder, target, "replace");
+    return true;
+  } catch (err) {
+    if (err instanceof OutsideComponent)
+      return false;
+    throw err;
+  }
 }
 
 /**

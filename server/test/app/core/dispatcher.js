@@ -278,6 +278,75 @@ describe("UT for Dispatcher class", function () {
     });
   });
 
+  describe("a directory and files under it delivered from different components to one inputFile", ()=>{
+    let wfA;
+    let wfB;
+    let wfC;
+    beforeEach(async ()=>{
+      wfA = await createNewComponent(projectRootDir, projectRootDir, "workflow", { x: 10, y: 10 });
+      wfB = await createNewComponent(projectRootDir, projectRootDir, "workflow", { x: 10, y: 10 });
+      wfC = await createNewComponent(projectRootDir, projectRootDir, "workflow", { x: 10, y: 10 });
+      await addOutputFile(projectRootDir, wfA.ID, "out");
+      await addOutputFile(projectRootDir, wfB.ID, "out/*");
+      await addInputFile(projectRootDir, wfC.ID, "in/");
+      await addFileLink(projectRootDir, wfA.ID, "out", wfC.ID, "in/");
+      await addFileLink(projectRootDir, wfB.ID, "out/*", wfC.ID, "in/");
+      await fs.outputFile(path.resolve(projectRootDir, wfA.name, "out", "a.txt"), "a");
+
+      for (let i = 0; i < 20; i++) {
+        await fs.outputFile(path.resolve(projectRootDir, wfB.name, "out", `b${i}.txt`), `b${i}`);
+      }
+      projectJson = await fs.readJson(path.resolve(projectRootDir, projectJsonFilename));
+    });
+    const check = async ()=>{
+      //the directory of the upstream component is not changed
+      expect(await fs.readdir(path.resolve(projectRootDir, wfA.name, "out"))).to.deep.equal(["a.txt"]);
+      //every file is delivered under a real directory of the downstream component
+      const inOut = path.resolve(projectRootDir, wfC.name, "in", "out");
+      expect((await fs.lstat(inOut)).isSymbolicLink()).to.be.false;
+      expect(await fs.readFile(path.resolve(inOut, "a.txt"), "utf8")).to.equal("a");
+
+      for (let i = 0; i < 20; i++) {
+        expect(await fs.readFile(path.resolve(inOut, `b${i}.txt`), "utf8")).to.equal(`b${i}`);
+      }
+    };
+    it("should deliver them under a real directory without writing into the directory of the upstream component", async ()=>{
+      const DP = new Dispatcher(projectRootDir, rootWF.ID, projectRootDir, "dummy start time", projectJson.componentPath, {}, "");
+      expect(await DP.start()).to.be.equal("finished");
+      await check();
+    });
+    it("should not remove a file outside of the project through a link in the downstream component", async ()=>{
+      const elsewhere = path.resolve(testDirRoot, "elsewhere");
+      await fs.outputFile(path.resolve(elsewhere, "out"), "not ours");
+      await fs.ensureSymlink(elsewhere, path.resolve(projectRootDir, wfC.name, "in"), "dir");
+      const DP = new Dispatcher(projectRootDir, rootWF.ID, projectRootDir, "dummy start time", projectJson.componentPath, {}, "");
+      const problem = await DP.start().catch((err)=>{
+        return err;
+      });
+      expect(String(problem)).to.include("is not a place for files inside the folder of that component");
+      expect(await fs.readdir(elsewhere)).to.deep.equal(["out"]);
+      expect(await fs.readFile(path.resolve(elsewhere, "out"), "utf8")).to.equal("not ours");
+    });
+    it("should deliver the rest of a directory that contains .git or a project file of WHEEL", async ()=>{
+      const out = path.resolve(projectRootDir, wfA.name, "out");
+      await fs.outputFile(path.resolve(out, ".git", "HEAD"), "ref: refs/heads/main");
+      await fs.outputFile(path.resolve(out, "prj.wheel.json"), "{}");
+      const DP = new Dispatcher(projectRootDir, rootWF.ID, projectRootDir, "dummy start time", projectJson.componentPath, {}, "");
+      expect(await DP.start()).to.be.equal("finished");
+      const inOut = path.resolve(projectRootDir, wfC.name, "in", "out");
+      expect(await fs.readFile(path.resolve(inOut, "a.txt"), "utf8")).to.equal("a");
+      expect(await fs.readFile(path.resolve(inOut, "b19.txt"), "utf8")).to.equal("b19");
+      expect(await fs.pathExists(path.resolve(inOut, ".git"))).to.be.false;
+      expect(await fs.pathExists(path.resolve(inOut, "prj.wheel.json"))).to.be.false;
+    });
+    it("should replace a link to the directory left by an earlier run", async ()=>{
+      await fs.ensureSymlink(path.resolve(projectRootDir, wfA.name, "out"), path.resolve(projectRootDir, wfC.name, "in", "out"), "dir");
+      const DP = new Dispatcher(projectRootDir, rootWF.ID, projectRootDir, "dummy start time", projectJson.componentPath, {}, "");
+      expect(await DP.start()).to.be.equal("finished");
+      await check();
+    });
+  });
+
   describe("#outputFile delivery functionality", async ()=>{
     let previous;
     let next;
@@ -874,6 +943,33 @@ describe("UT for Dispatcher class", function () {
 
       const for0Json = await fs.readJson(path.resolve(projectRootDir, for0.name, componentJsonFilename));
       expect(for0Json.instanceDirSeparator).to.equal("_");
+    });
+  });
+
+  describe("Parameter Study with a file parameter whose glob matches no file", ()=>{
+    let PS0;
+    beforeEach(async ()=>{
+      PS0 = await createNewComponent(projectRootDir, projectRootDir, "PS", { x: 10, y: 10 });
+      await updateComponentProperty(projectRootDir, PS0.ID, "parameterFile", "input.txt.json");
+      projectJson = await fs.readJson(path.resolve(projectRootDir, projectJsonFilename));
+      await fs.outputFile(path.join(projectRootDir, "PS0", "input.txt"), "%%KEYWORD1%%");
+      await fs.writeJson(path.join(projectRootDir, "PS0", "input.txt.json"), {
+        version: 2,
+        targetFiles: [{ targetName: "input.txt" }],
+        params: [{ keyword: "KEYWORD1", type: "files", files: ["nomatch*"] }]
+      }, { spaces: 4 });
+    });
+    it("should make the PS failed with an error that tells the glob matches no file", async ()=>{
+      const DP = new Dispatcher(projectRootDir, rootWF.ID, projectRootDir, "dummy start time", projectJson.componentPath, {}, "");
+      let err = null;
+      try {
+        await DP.start();
+      } catch (e) {
+        err = e;
+      }
+      expect(err).to.be.an("error");
+      expect(err.message).to.include("KEYWORD1").and.to.include("nomatch*");
+      expect((await fs.readJson(path.resolve(projectRootDir, PS0.name, componentJsonFilename))).state).to.equal("failed");
     });
   });
 
