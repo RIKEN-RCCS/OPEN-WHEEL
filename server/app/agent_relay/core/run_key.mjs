@@ -98,11 +98,12 @@ export async function createRunKey({ name, baseDir = os.tmpdir() }) {
 }
 
 const KEY = /^ssh-ed25519 [A-Za-z0-9+/]+={0,2}$/;
-// one change of the file at a time, also when several runs start or end together
+// one change of the file at a time, also when several runs start or end together. The shell makes the lock
+// itself (set -C: only if there is none): the mkdir of Ubuntu 26.04 can report success to two at once
 const locked = (dir, body) => `(umask 077; d=${dir}; f=$d/authorized_keys; mkdir -p "$d" || exit 1
 [ -w "$d" ] || { echo "$d cannot be written" >&2; exit 1; }
-n=0; until mkdir "$d/.wheel-lock" 2>/dev/null; do n=$((n+1)); [ $n -ge 20 ] && { echo "authorized_keys is locked" >&2; exit 1; }; sleep 1; done
-trap "rmdir \\"$d/.wheel-lock\\"" EXIT
+n=0; until (set -C; : > "$d/.wheel-lock") 2>/dev/null; do n=$((n+1)); [ $n -ge 20 ] && { echo "authorized_keys is locked" >&2; exit 1; }; sleep 1; done
+trap "rm -f \\"$d/.wheel-lock\\"" EXIT
 ${body}
 )`;
 

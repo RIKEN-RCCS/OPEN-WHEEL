@@ -30,6 +30,8 @@ jobs:
       WHEEL_TEST_REMOTEHOST: testServer
       WHEEL_TEST_REMOTE_PASSWORD: passw0rd
       TZ: JST-9
+    #it takes 8 to 20 minutes; GitHub itself stops a job only after 6 hours
+    timeout-minutes: 40
     runs-on: ubuntu-latest
     strategy:
       matrix:
