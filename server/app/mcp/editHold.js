@@ -10,6 +10,9 @@
  * The hold ends on save, cancel, close and disconnect, and WHEEL_EDIT_HOLD_SECONDS (default 30,
  * 0 = no holds) after the last input. Everything lives in this one server process.
  *
+ * Input in the text editor holds the component of the file in the same way (fileEdits), but only
+ * against agents and against deleting it on another screen: two people could always open files of one component.
+ *
  * Holds only keep others away. What protects a person's save is savePersonEdit: the browser
  * sends only the fields the person changed, with the values they started from, and a field that
  * somebody else changed meanwhile is reported back instead of being overwritten.
@@ -123,13 +126,47 @@ class Holder {
   }
 }
 
-/**Components of the project that somebody other than this socket holds. */
-function heldComponents(project, exceptSocketID) {
+//----- input in the text editor: one entry for each screen and component
+const fileEdits = new Map();
+
+function endFileEdit(key) {
+  clearTimeout(fileEdits.get(key)?.timer);
+  if (fileEdits.delete(key))
+    wake();
+}
+function beginFileEdit(socket, project, component) {
+  const key = `${socket.id} ${component}`;
+  clearTimeout(fileEdits.get(key)?.timer);
+  const timer = setTimeout(()=>{
+    endFileEdit(key);
+  }, seconds * 1000);
+  timer.unref();
+  fileEdits.set(key, { owner: { socket }, project, component, until: performance.now() + seconds * 1000, timer });
+}
+function endFileEdits(socket, component) {
+  for (const [key, entry] of [...fileEdits]) {
+    if (entry.owner.socket === socket && (component === undefined || entry.component === component))
+      endFileEdit(key);
+  }
+}
+
+/**Components of the project whose panel somebody other than this socket holds. */
+function heldPanels(project, exceptSocketID) {
   return holds
     ? holds.list(project).filter(({ owner })=>{
         return owner.socket.id !== exceptSocketID;
       })
     : [];
+}
+
+/**The same, and the components whose files somebody else is editing. */
+function heldComponents(project, exceptSocketID) {
+  const files = [...fileEdits.values()].filter((entry)=>{
+    return entry.project === project && entry.owner.socket.id !== exceptSocketID;
+  }).map(({ owner, component, until })=>{
+    return { owner, component, left: Math.max(0, until - performance.now()) };
+  });
+  return [...heldPanels(project, exceptSocketID), ...files];
 }
 
 //----- which components does an operation touch?
@@ -197,7 +234,9 @@ async function refusal(root, ids, held) {
     return ids.includes(component);
   });
   const editing = [];
-  for (const { component } of rows) {
+  for (const component of new Set(rows.map((row)=>{
+    return row.component;
+  }))) {
     const { name } = await readComponentJsonByID(root, component).catch(()=>{
       return {};
     });
@@ -298,7 +337,7 @@ async function savePersonEdit(root, holder, { id, base, values, overwrite }) {
   const { componentPath } = await getProjectJson(root);
   if (!Object.hasOwn(componentPath, id))
     return { ok: false, code: "NO_SUCH_COMPONENT" };
-  if (heldComponents(projectOf(root), holder.socket.id).some(({ component })=>{
+  if (heldPanels(projectOf(root), holder.socket.id).some(({ component })=>{
     return component === id;
   })) {
     return { ok: false, code: "EDIT_IN_PROGRESS" };
@@ -365,7 +404,7 @@ export function registerEditHold(socket) {
   }));
   //the list of components held on other screens, for a screen that has just been opened
   socket.on("getComponentHolds", answering(async ()=>{
-    return { seconds, held: heldComponents(projectOf(root), socket.id).map(({ component })=>{
+    return { seconds, held: heldPanels(projectOf(root), socket.id).map(({ component })=>{
       return component;
     }) };
   }));
@@ -393,7 +432,43 @@ export function registerEditHold(socket) {
     holder.end(id);
     return { held: false };
   }));
+  //the text editor knows the folder of its file; the innermost component around it is held
+  const componentOfFolder = (componentPath, dirname)=>{
+    return Object.keys(componentPath).filter((id)=>{
+      return below(path.resolve(root, componentPath[id]), path.resolve(root, dirname));
+    })
+      .sort((a, b)=>{
+        return path.resolve(root, componentPath[b]).length - path.resolve(root, componentPath[a]).length;
+      })[0];
+  };
+  socket.on("holdFileEdit", answering(async (dirname)=>{
+    if (typeof dirname !== "string")
+      return { held: false, code: "INVALID_EDIT" };
+    const guard = guardQueuedEdit(root);
+    return enqueueProjectOperation(root, async ()=>{
+      const project = guard();
+      const { componentPath } = await assertEditable(root);
+      const id = componentOfFolder(componentPath, dirname);
+      if (!id)
+        return { held: false, code: "NO_SUCH_COMPONENT" };
+      if (!socket.connected)
+        return { held: false, code: "DISCONNECTED" };
+      beginFileEdit(socket, project, id);
+      return { held: true, seconds };
+    });
+  }));
+  //inside the queue too, so that it cannot overtake the hold it ends
+  socket.on("releaseFileEdit", answering(async (dirname)=>{
+    return enqueueProjectOperation(root, async ()=>{
+      const { componentPath } = await getProjectJson(root);
+      const id = typeof dirname === "string" ? componentOfFolder(componentPath, dirname) : null;
+      if (id)
+        endFileEdits(socket, id);
+      return { held: false };
+    });
+  }));
   socket.once("disconnect", ()=>{
+    endFileEdits(socket);
     return holder.end();
   });
 }

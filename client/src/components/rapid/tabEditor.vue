@@ -105,6 +105,7 @@ import { mapActions, mapState, mapGetters, mapMutations } from "vuex";
 import { markRaw } from "vue";
 import SIO from "../..//lib/socketIOWrapper.js";
 import { isValidInputFilename } from "../..//lib/utility.js";
+import { fileEdited, fileEditEnded } from "../..//lib/editHold.js";
 import { editorHeight } from "../..//lib/constants.json";
 import ace from "ace-builds";
 import "ace-builds/src-noconflict/theme-idle_fingers.js";
@@ -188,6 +189,7 @@ export default {
     }
     for (const file of this.files) {
       this.cleanupSession(file);
+      fileEditEnded(file.dirname);
     }
     this.files = [];
     if (this.editor) {
@@ -232,6 +234,9 @@ export default {
         this.$emit("content-changed");
       };
       file.autoSaveHandler = ()=>{
+        if (!this.readOnly) {
+          fileEdited(file.dirname);
+        }
         this.scheduleAutoSave();
       };
       this.files.push(file);
@@ -474,6 +479,12 @@ export default {
       }
       this.cleanupSession(file);
       this.files.splice(index, 1);
+      const stillOpen = this.files.some((e)=>{
+        return e.dirname === file.dirname;
+      });
+      if (!stillOpen) {
+        fileEditEnded(file.dirname);
+      }
       if (file.absPath === this.selectedFile) {
         this.commitSelectedFile(null);
       }

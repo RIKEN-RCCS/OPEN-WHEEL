@@ -213,6 +213,22 @@ function takeSave(id) {
   return true;
 }
 
+//----- the text editor: AI changes of the component wait while the person types
+const fileInput = new Map(); //folder of the file -> time of the last message
+/**Input in a file of this folder. */
+export function fileEdited(dirname) {
+  if (!enabled || Date.now() - (fileInput.get(dirname) ?? -Infinity) < RENEW_MS)
+    return;
+  fileInput.set(dirname, Date.now());
+  emit("holdFileEdit", dirname, ignore);
+}
+
+/**No file of this folder is open any more. */
+export function fileEditEnded(dirname) {
+  if (fileInput.delete(dirname) && enabled)
+    emit("releaseFileEdit", dirname, ignore);
+}
+
 function askOthers() {
   emit("getComponentHolds", null, (reply)=>{
     supported ||= typeof reply?.seconds === "number";
@@ -261,6 +277,7 @@ export function startEditHold(vuexStore, on) {
       editHold.status = "ended";
   });
   on("disconnect", ()=>{
+    fileInput.clear();
     editHold.others = [];
     if (editHold.id !== null)
       editHold.status = null;
