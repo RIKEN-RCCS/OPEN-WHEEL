@@ -1,0 +1,31 @@
+name: backup
+#copy every branch pushed to this repository to the backup repository. it does not depend on
+#the tests: a branch is backed up even if its tests fail, and main and maintenance* (updated
+#only by pull requests, where push CI does not run) are backed up too.
+#it runs only in a repository where the variable BACKUP_GITLAB_REPOSITORY is set
+#(e.g. gitlab.com/aicshud/WHEEL.git) and the secret GITLAB_ACCESS_TOKEN can push to it.
+on:
+  push:
+    branches:
+      - '**'
+concurrency:
+  group: backup-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  backup:
+    if: vars.BACKUP_GITLAB_REPOSITORY != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: push to the backup repository
+        env:
+          BRANCH_NAME: ${{ github.ref_name }}
+          BACKUP_GITLAB_REPOSITORY: ${{ vars.BACKUP_GITLAB_REPOSITORY }}
+          GITLAB_ACCESS_TOKEN: ${{ secrets.GITLAB_ACCESS_TOKEN }}
+        #-f: the backup is a copy of the branch here, so a rebased branch is copied too
+        #(a protected branch of the backup repository still rejects a force push)
+        run: |
+          echo "push ${BRANCH_NAME} to ${BACKUP_GITLAB_REPOSITORY}"
+          git push -f "https://oauth2:${GITLAB_ACCESS_TOKEN}@${BACKUP_GITLAB_REPOSITORY}" "HEAD:refs/heads/${BRANCH_NAME}"
