@@ -6,7 +6,7 @@
 import * as remoteShell from "../mcp/collab_core/remoteShell.js";
 import { isStoppedTask } from "../mcp/stopWrites.js";
 import { neverSent, submitFailure } from "../mcp/submission.js";
-import { observeTask } from "../mcp/collab_core/componentLog.js";
+import { observeRemote, observeTask } from "../mcp/collab_core/componentLog.js";
 import { recordConditionIssue } from "../mcp/collab_core/componentLog.js";
 import { spawnJob } from "../mcp/collab_core/localJob.js";
 import { jobEnvironment } from "../mcp/collab_core/jobEnvironment.js";
@@ -289,7 +289,9 @@ async function monitorJob(hostinfo, task) {
   await _internal.addJobToJobManagerFile(task);
 
   try {
-    return await _internal.registerJob(hostinfo, task);
+    return await observeRemote(task, "job", ()=>{
+      return _internal.registerJob(hostinfo, task);
+    });
   } finally {
     await _internal.removeJobFromJobManagerFile(task);
   }
@@ -627,8 +629,11 @@ class RemoteTaskExecuter extends Executer {
 
     //if exception occurred in ssh.exec, it will be catched in caller
     const ssh = getSsh(task.projectRootDir, task.remotehostID);
-    const rt = await ssh.exec(cmd, 0, (data)=>{
-      loggerWrapper.logSSHout(task.projectRootDir, task.workingDir, data);
+    const rt = await observeRemote(task, "task", (count)=>{
+      return ssh.exec(cmd, 0, (data)=>{
+        count(data);
+        loggerWrapper.logSSHout(task.projectRootDir, task.workingDir, data);
+      });
     });
     loggerWrapper.logDebug(task.projectRootDir, task.workingDir, "(remote) done. rt =", rt);
     return rt;
