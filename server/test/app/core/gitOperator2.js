@@ -583,7 +583,7 @@ describe("gitOperator2", ()=>{
       sinon.assert.calledWith(
         gitPromiseStub,
         rootDir,
-        ["status", "--short"],
+        ["status", "--short", "-z"],
         rootDir
       );
     });
@@ -594,37 +594,46 @@ describe("gitOperator2", ()=>{
       sinon.assert.calledWith(
         gitPromiseStub,
         rootDir,
-        ["status", "--short", "/tmp"],
+        ["status", "--short", "-z", "/tmp"],
         rootDir
       );
     });
 
     it("should correctly parse added files", async function () {
-      gitPromiseStub.resolves("A  addedFile.txt");
+      gitPromiseStub.resolves("A  addedFile.txt\0");
       const result = await gitStatus(rootDir);
       expect(result.added).to.deep.equal(["addedFile.txt"]);
     });
 
     it("should correctly parse modified files", async function () {
-      gitPromiseStub.resolves("M  modifiedFile.txt");
+      gitPromiseStub.resolves("M  modifiedFile.txt\0");
       const result = await gitStatus(rootDir);
       expect(result.modified).to.deep.equal(["modifiedFile.txt"]);
     });
 
     it("should correctly parse deleted files", async function () {
-      gitPromiseStub.resolves("D  deletedFile.txt");
+      gitPromiseStub.resolves("D  deletedFile.txt\0");
       const result = await gitStatus(rootDir);
       expect(result.deleted).to.deep.equal(["deletedFile.txt"]);
     });
 
     it("should correctly parse renamed files", async function () {
-      gitPromiseStub.resolves("R  oldName.txt -> newName.txt");
+      //with -z, the new path comes first and the original path follows as the next field
+      gitPromiseStub.resolves("R  newName.txt\0oldName.txt\0M  modifiedFile.txt\0");
       const result = await gitStatus(rootDir);
       expect(result.renamed).to.deep.equal(["newName.txt"]);
+      expect(result.modified).to.deep.equal(["modifiedFile.txt"]);
+    });
+
+    it("should skip the original path of a copied file", async function () {
+      gitPromiseStub.resolves("CM copy.txt\0orig.txt\0A  addedFile.txt\0");
+      const result = await gitStatus(rootDir);
+      expect(result.modified).to.deep.equal(["copy.txt"]);
+      expect(result.added).to.deep.equal(["addedFile.txt"]);
     });
 
     it("should correctly parse untracked files", async function () {
-      gitPromiseStub.resolves("?? untrackedFile.txt");
+      gitPromiseStub.resolves("?? untrackedFile.txt\0");
       const result = await gitStatus(rootDir);
       expect(result.untracked).to.deep.equal(["untrackedFile.txt"]);
     });
@@ -642,7 +651,7 @@ describe("gitOperator2", ()=>{
     });
 
     it("should throw an error for unknown git status output", async function () {
-      gitPromiseStub.resolves("X  unknownFile.txt");
+      gitPromiseStub.resolves("X  unknownFile.txt\0");
       await expect(gitStatus(rootDir)).to.be.rejectedWith(
         "unkonw output from git status --short"
       );
@@ -828,9 +837,15 @@ describe("gitOperator2", ()=>{
     });
 
     it("should treat files with 0 insertions and 0 deletions as mode-only changes", async ()=>{
-      gitPromiseStub.resolves("0\t0\tscript.sh\n3\t1\treal.txt\n");
+      gitPromiseStub.resolves("0\t0\tscript.sh\x003\t1\treal.txt\0");
       const result = await _internal.getModeOnlyModifiedFiles(rootDir, ["script.sh", "real.txt"]);
       expect(result).to.deep.equal(["script.sh"]);
+    });
+
+    it("should take the new path of a renamed file, which follows the original one", async ()=>{
+      gitPromiseStub.resolves("0\t0\t\0old.sh\0new.sh\x000\t0\tscript.sh\0");
+      const result = await _internal.getModeOnlyModifiedFiles(rootDir, ["new.sh", "script.sh"]);
+      expect(result).to.deep.equal(["new.sh", "script.sh"]);
     });
 
     it("should call gitPromise with diff --numstat and the given pathspec", async ()=>{
@@ -839,7 +854,7 @@ describe("gitOperator2", ()=>{
       sinon.assert.calledWith(
         gitPromiseStub,
         rootDir,
-        ["diff", "--numstat", "--", "some/dir"],
+        ["diff", "--numstat", "-z", "--", "some/dir"],
         rootDir
       );
     });

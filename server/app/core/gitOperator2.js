@@ -230,28 +230,35 @@ async function gitResetHEAD(rootDir, pathspec) {
  * @param {string} pathspec - file pattern to limit status command
  */
 _internal.gitStatus = async function (rootDir, pathspec) {
-  const opt = ["status", "--short"];
+  //-z: without it, git quotes a path which contains a space or a non-ASCII character
+  //and escapes the non-ASCII characters in octal (eg. "\346\227\245.txt")
+  const opt = ["status", "--short", "-z"];
   if (typeof pathspec === "string") {
     opt.push(pathspec);
   }
   const output = await _internal.gitPromise(rootDir, opt, rootDir);
   const rt = { added: [], modified: [], deleted: [], renamed: [], untracked: [] };
   //parse output from git
-  //each line is in "XY PATH" or "XY ORIG_PATH -> PATH" format, where X is the index status and
-  //Y is the worktree status. X and Y are always 2 fixed-width columns (a space means "no change"
+  //each entry is "XY PATH" terminated by NUL, and a renamed (or copied) entry is followed by
+  //one more NUL terminated field: the original path. X is the index status and Y is the
+  //worktree status. X and Y are always 2 fixed-width columns (a space means "no change"
   //in that column), so a change which is not staged yet (eg. a script's execute permission that
   //WHEEL itself sets just before running it) is reported with a *leading space*, eg. " M script.sh".
-  //naively splitting the line by a single space breaks on that leading space, so the status code
+  //naively splitting the entry by a single space breaks on that leading space, so the status code
   //and the path must be sliced off by fixed width instead.
-  for (const line of output.split(/\n/)) {
-    if (line.length === 0) {
+  const entries = output.split("\0");
+  for (let i = 0; i < entries.length; i++) {
+    const entry = entries[i];
+    if (entry.length === 0) {
       continue;
     }
-    const statusCode = line.slice(0, 2);
-    let filename = line.slice(3);
+    const statusCode = entry.slice(0, 2);
+    const filename = entry.slice(3);
+    if (statusCode.includes("R") || statusCode.includes("C")) {
+      //skip the original path
+      i++;
+    }
     if (statusCode.includes("R")) {
-      const renameToken = filename.split(" -> ");
-      filename = renameToken[renameToken.length - 1];
       rt.renamed.push(filename);
     } else if (statusCode.includes("A")) {
       rt.added.push(filename);
@@ -419,19 +426,28 @@ _internal.getModeOnlyModifiedFiles = async function (rootDir, modifiedFiles, pat
   if (!Array.isArray(modifiedFiles) || modifiedFiles.length === 0) {
     return [];
   }
-  const opt = ["diff", "--numstat"];
+  //-z: the same as gitStatus, a path is not quoted with it
+  const opt = ["diff", "--numstat", "-z"];
   if (typeof pathspec === "string") {
     opt.push("--");
     opt.push(pathspec);
   }
   const output = await _internal.gitPromise(rootDir, opt, rootDir);
   const modeOnly = [];
-  for (const line of output.split("\n")) {
-    if (line.trim().length === 0) {
+  //each entry is "INSERTIONS\tDELETIONS\tPATH" terminated by NUL. for a renamed file, PATH is empty
+  //and the original path and the new path follow as NUL terminated fields.
+  const entries = output.split("\0");
+  for (let i = 0; i < entries.length; i++) {
+    const entry = entries[i];
+    if (entry.trim().length === 0) {
       continue;
     }
-    const [insertions, deletions, ...rest] = line.split("\t");
-    const filename = rest.join("\t");
+    const [insertions, deletions, ...rest] = entry.split("\t");
+    let filename = rest.join("\t");
+    if (filename === "") {
+      filename = entries[i + 2];
+      i += 2;
+    }
     //numstat reports "0  0" for a file whose content is unchanged, ie. only its mode was changed
     if (insertions === "0" && deletions === "0") {
       modeOnly.push(filename);
