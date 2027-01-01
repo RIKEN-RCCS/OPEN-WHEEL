@@ -15,6 +15,7 @@ import { io } from "socket.io-client";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { projectList } from "../../../app/db/db.js";
+import { getSio, setSio } from "../../../app/core/global.js";
 import { mountMcp } from "../../../app/mcp/index.js";
 import { registerEditHold } from "../../../app/mcp/editHold.js";
 
@@ -22,7 +23,7 @@ describe("a script that a person is editing", function () {
   this.timeout(60000);
   const token = randomUUID();
   const before_ = process.env.WHEEL_MCP_TOKEN;
-  let server, sio, port, agent, project, root, ids, screens;
+  let server, sio, sioBefore, port, agent, project, root, ids, screens;
 
   const call = async (name, args)=>{
     const { content } = await agent.callTool({ name, arguments: args });
@@ -51,7 +52,12 @@ describe("a script that a person is editing", function () {
     mountMcp(app, "/");
     server = http.createServer(app);
     sio = new Server(server);
-    sio.on("connection", registerEditHold);
+    sioBefore = getSio();
+    setSio(sio);
+    sio.on("connection", (socket)=>{
+      socket.join(socket.handshake.auth.projectRootDir);
+      registerEditHold(socket);
+    });
     await new Promise((resolve)=>{
       server.listen(0, "127.0.0.1", resolve);
     });
@@ -78,6 +84,7 @@ describe("a script that a person is editing", function () {
     await projectList.removeMany([project.id]);
   });
   after(async ()=>{
+    setSio(sioBefore);
     await sio.close();
     if (before_ === undefined)
       delete process.env.WHEEL_MCP_TOKEN;
@@ -115,6 +122,22 @@ describe("a script that a person is editing", function () {
     await person.emitWithAck("releaseFileEdit", path.join(root, "a"));
     await waiting;
     assert.equal(script("a"), "agent\n");
+  });
+
+  it("is sent to the open screens when an agent has changed it, not when the change was rolled back", async ()=>{
+    const person = await screen();
+    const got = [];
+    person.on("fileWritten", (file)=>{
+      got.push(file);
+    });
+    const failed = await call("workflow_apply_batch", { project: project.id, operations: [
+      { op: "write_file", id: ids.a, filename: "run.sh", content: "wrong\n" },
+      { op: "add_link", src: ids.a, dst: "no such component" }
+    ] });
+    assert.ok(failed.code, JSON.stringify(failed));
+    await write(ids.a, "agent\n");
+    await person.emitWithAck("getComponentHolds", null); //everything sent before has arrived
+    assert.deepEqual(got, [{ dirname: path.join(root, "a"), filename: "run.sh", content: "agent\n" }]);
   });
 
   it("is free again when the screen is gone", async ()=>{

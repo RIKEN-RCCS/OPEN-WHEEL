@@ -174,6 +174,7 @@ export default {
     this.editor.on("changeSession", this.sessionJobscriptHandler);
 
     SIO.onGlobal("file", this.onFile);
+    SIO.onGlobal("fileWritten", this.onFileWritten);
     if (typeof this.selectedFile === "string") {
       SIO.emitGlobal("openFile", this.projectRootDir, this.selectedFile, false, (rt)=>{
         if (rt instanceof Error) {
@@ -184,6 +185,7 @@ export default {
   },
   beforeUnmount() {
     SIO.off("file", this.onFile);
+    SIO.off("fileWritten", this.onFileWritten);
     if (this.autoSaveTimer) {
       clearTimeout(this.autoSaveTimer);
     }
@@ -234,7 +236,7 @@ export default {
         this.$emit("content-changed");
       };
       file.autoSaveHandler = ()=>{
-        if (!this.readOnly) {
+        if (!this.readOnly && !file.takingOver) {
           fileEdited(file.dirname);
         }
         this.scheduleAutoSave();
@@ -256,6 +258,37 @@ export default {
         //Schedule auto-save when session content changes
         session.on("change", file.autoSaveHandler);
       });
+    },
+
+    /**
+     * An AI agent has written a file: show the new text, unless this person has unsaved input in it.
+     * @param {object} written - dirname, filename and the whole new content
+     */
+    onFileWritten({ dirname, filename, content }) {
+      const file = this.files.find((e)=>{
+        return e.filename === filename && e.dirname === dirname;
+      });
+      if (!file) {
+        return;
+      }
+      const session = file.editorSession;
+      const shown = session.getDocument().getValue();
+      file.initialContent = content; //"Discard" goes back to what the agent wrote, not to the text before it
+      if (shown !== content && shown !== file.content) {
+        this.showSnackbar({ message: `AI が ${filename} を変更しました。画面には、入力中の内容を残しています。`, timeout: 10000 });
+        return;
+      }
+      file.content = content;
+      if (shown === content) {
+        return;
+      }
+      const cursor = session.selection.getCursor();
+      const scrollTop = session.getScrollTop();
+      file.takingOver = true;
+      session.setValue(content);
+      file.takingOver = false;
+      session.selection.moveCursorToPosition(cursor);
+      session.setScrollTop(scrollTop);
     },
     isValidName(v) {
       //allow . / - and alphanumeric chars

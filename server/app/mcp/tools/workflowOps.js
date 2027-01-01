@@ -42,6 +42,7 @@ import { applyAtomic, stepwiseHooks } from "../collab_core/revisionLog.js";
 import { assertFileName, componentDirs, fileToWrite, writeInPlace } from "../places.js";
 import { assertName, assertProperties } from "../properties.js";
 import { rootComponentID, notifyGui } from "./common.js";
+import { tellScreensOfFiles } from "../fileNotice.js";
 
 export const COMPONENT_TYPES = ["task", "if", "for", "while", "foreach", "PS", "workflow", "storage", "source", "viewer", "stepjob", "stepjobTask", "bulkjobTask", "break", "continue"];
 
@@ -515,6 +516,7 @@ async function applyOnce(projectRootDir, operations, baseRevision, actor, { chec
   });
   const stepMs = Math.min(Math.max(0, Math.trunc(stepNotifyMs) || 0), MAX_STEP_NOTIFY_MS);
   let stepLevels = new Set();
+  const written = [];
   let undo;
   try {
     const { results, after } = await runAsActor(actor, ()=>{
@@ -545,6 +547,7 @@ async function applyOnce(projectRootDir, operations, baseRevision, actor, { chec
         apply: async (op)=>{
           stepLevels = new Set();
           const result = await applyOperation(projectRootDir, op, refs, stepLevels, undo);
+          written.push(result);
           await undo.endStep();
           stepLevels.forEach((id)=>{
             touched.add(id);
@@ -567,6 +570,7 @@ async function applyOnce(projectRootDir, operations, baseRevision, actor, { chec
           await undo.discard();
           const revision = bumpRevision(projectRootDir, operations.length > 1 ? "apply_batch" : opNames[0], { n: operations.length, ops: opNames });
           await notifyLevels(projectRootDir, touched);
+          await tellScreensOfFiles(projectRootDir, written);
           return revision;
         }
       });

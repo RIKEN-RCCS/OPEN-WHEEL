@@ -43,6 +43,17 @@ it("text editor tells the server that a person is typing, and that the file was 
   editor.files[1].editorSession.insert({ row: 0, column: 0 }, "y");
   expect(holds()).toEqual([["holdFileEdit", "/proj/a"]]);
 
+  //an agent writes: unsaved input stays, a tab without it takes the new text over, and neither counts as typing
+  const shown = (i)=>{
+    return editor.files[i].editorSession.getDocument().getValue();
+  };
+  for (const filename of ["run.sh", "other.sh"])
+    editor.onFileWritten({ filename, dirname: "/proj/a", content: "agent\n" });
+  expect(shown(0)).toBe("agent\n");
+  expect(shown(1)).toBe("yxfirst\n");
+  expect(editor.getChangedFiles()).toEqual([{ name: "/proj/a/other.sh" }]);
+  expect(holds()).toHaveLength(1);
+
   editor.closeTab(1);
   expect(holds()).toHaveLength(1); //another file of the folder is still open
   editor.closeTab(0);
