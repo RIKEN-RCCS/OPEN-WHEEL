@@ -41,6 +41,16 @@ describe("log of a task that ran on another computer", ()=>{
     expect(entry()).to.include({ role: "job", remote: true, job_number: "4711", state: "finished", exit_code: 0 });
   });
 
+  it("shows the exit status of a job that failed", async ()=>{
+    //the job manager rejects with the status of the scheduler and leaves the exit status in the task
+    const failed = { ...task };
+    await observeRemote(failed, "job", async ()=>{
+      failed.rt = 5;
+      throw "FAILED"; //eslint-disable-line no-throw-literal
+    }).catch(()=>{});
+    expect(entry()).to.include({ state: "failed", job_number: "4711", exit_code: 5 });
+  });
+
   it("does not call a job failed when WHEEL was told to stop, or lost the connection", async ()=>{
     await observeRemote(task, "job", async ()=>{
       return null;

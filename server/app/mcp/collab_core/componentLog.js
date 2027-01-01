@@ -120,6 +120,9 @@ export async function observeRemote(task, role, run) {
   } catch (err) {
     //a job scheduler's failure code, or a connection that was lost: then the end is not known
     row.state = err instanceof Error ? "unknown" : "failed";
+    //the failure code is a word such as FAILED; the exit status of the job is left in the task
+    if (row.state === "failed" && role === "job" && Number.isInteger(task.rt))
+      row.exit_code = task.rt;
     throw err;
   } finally {
     row.ended = new Date().toISOString();
