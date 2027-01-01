@@ -105,6 +105,28 @@ describe("#readJsonGreedy", ()=>{
     }
   });
 
+  it("should add the stack of the caller to the error, which does not have it (e.g. ENOENT from fs)", async ()=>{
+    //an error from fs has no JS stack, so an unhandled one can not be traced to the code which read the file
+    const enoent = Object.assign(new Error("ENOENT: no such file or directory"), { code: "ENOENT" });
+    enoent.stack = `Error: ${enoent.message}`;
+    readFileStub.rejects(enoent);
+
+    async function callerOfReadJsonGreedy() {
+      return readJsonGreedy("/path/to/removed/prj.wheel.json", 1);
+    }
+
+    try {
+      await callerOfReadJsonGreedy();
+      expect.fail("Expected to throw error");
+    } catch (err) {
+      expect(err).to.equal(enoent);
+      expect(err.code).to.equal("ENOENT");
+      expect(err.stack).to.match(/^Error: ENOENT: no such file or directory\n/);
+      expect(err.stack).to.include("readJsonGreedy was called from");
+      expect(err.stack).to.include("callerOfReadJsonGreedy");
+    }
+  });
+
   it("should use default retries (10) if second argument is not a number", async ()=>{
     readFileStub.resolves(Buffer.from("{\"default\":\"retry\"}"));
 
