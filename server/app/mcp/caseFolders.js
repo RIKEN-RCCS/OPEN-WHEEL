@@ -87,7 +87,7 @@ export async function listCases(root, componentPath, component) {
       break;
     const c = await caseRecord(path.join(parent, folder), component.ID);
     if (c)
-      list.push({ case: folder, values: valuesOf(c), state: c.state });
+      list.push({ case: folder, folder: path.relative(root, path.join(parent, folder)), values: valuesOf(c), state: c.state });
     else strangers++;
   }
   if (list.length === 0)
