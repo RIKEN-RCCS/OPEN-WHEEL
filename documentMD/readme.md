@@ -9,6 +9,7 @@
 - [システムアーキテクチャ概要](./design/architecture.md)
 - [コンポーネント実行・ディスパッチアルゴリズム](./design/dispatching.md)
 - [認証・認可](./design/authentication.md)
+- [AIエージェントとの連携（MCP）](./design/ai_agent.md)
 - [ファイル転送・リモートホスト管理](./design/file_transfer.md)
 - [エラーハンドリングと回復](./design/error_handling.md)
 - [詳細設計書](./design/design.md)
