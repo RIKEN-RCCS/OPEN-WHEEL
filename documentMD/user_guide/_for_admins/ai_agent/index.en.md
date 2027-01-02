@@ -110,7 +110,7 @@ Everyone who has the project open sees the talk. The window shows the latest 100
 | `WHEEL_MCP_SESSION_IDLE_SECONDS` | `28800` | Seconds until an unused connection is closed. `0`: never |
 | `WHEEL_MCP_STORAGE_FOLDERS` | none | More folders that the AI agent may set in a storage component, separated by `:`. The folder that WHEEL provides for each project can be used without this |
 | `WHEEL_MCP_USER_TOKENS` | none | `1`: a logged-in user can make tokens of their own with __MCP tokens__ on the home screen |
-| `WHEEL_EDIT_HOLD_SECONDS` | `30` | Seconds after the last input during which a component that a person is editing is protected from the AI agent (5 to 3600). `0`: no protection |
+| `WHEEL_EDIT_HOLD_SECONDS` | `30` | Seconds after the last input during which a component whose settings or scripts a person is editing is protected from the AI agent (5 to 3600). `0`: no protection |
 | `WHEEL_JOB_IMAGE` | none | Absolute path of an Apptainer image. Tasks on the server run in a container without network and home folder. Their inputs can then only be regular files, and conditions have to be scripts |
 | `WHEEL_AGENT_RELAY` | none | `1`: turns on the signer page |
 | `WHEEL_AGENT_RELAY_ORIGINS` | none | URL of WHEEL if you open it other than on port 8089 of `localhost` (e.g. `https://localhost:9000`), separated by `,` |

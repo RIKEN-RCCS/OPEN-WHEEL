@@ -263,7 +263,7 @@ export function registerProjectTools(server, actor, lastTold = ()=>{}) {
       PS: STUDY_GUIDE,
       condition: "if, while, break, continue: the filename of a script in the component (exit code 0 means true), or a simple expression such as WHEEL_CURRENT_INDEX < 10, with numbers, strings, names of environment variables, comparisons, arithmetic, && || ! and brackets. retryCondition of a task: the same.",
       storage: { storagePath: `Absolute path. On this machine ${storageRule("<project id>")}. For any other place the user sets it on the screen.` },
-      cases: "PS, for, foreach and while run their children once per case, in one folder per case. project_wait and project_status list the cases with their values; component_read_file reads their results with case.",
+      cases: "PS, for, foreach and while run their children once per case, in one folder per case. That folder is next to the component, not inside it: the results of ps are in ps_n_10/, ps_n_20/, not in ps/. project_wait and project_status list the cases with their folder in the project and their values; component_read_file reads their results with case.",
       notes: "move_component takes id and pos {x,y} within the same parent. add_output_file/add_input_file + add_file_link pass files between components (add_output_file alone does not bring a remote file back); remove_input_file/remove_output_file take id and name, removing the declaration and its links while keeping disk files. add_link sets control-flow order (src runs before dst)."
     };
   }));

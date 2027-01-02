@@ -2,7 +2,7 @@
  * Copyright (c) Center for Computational Science, RIKEN All rights reserved.
  * See License in the project root for the license information.
  */
-//Keep only fixed-size local process metadata. Never retain output or error text.
+//Keep only fixed-size metadata of processes and jobs. Never retain output or error text.
 const projects = new Map();
 
 export function clearComponentLogs(root) {
@@ -89,6 +89,44 @@ export function observeTask(task, child, role) {
     row.exit_code = code;
     row.ended = new Date().toISOString();
   });
+}
+
+/**
+ * A task on a remote host, or a job that its scheduler has accepted: the same record as for a local process.
+ * @param {object} task - task component instance
+ * @param {string} role - "task" (run over SSH) or "job"
+ * @param {Function} run - starts or follows it; its argument takes each piece of output
+ * @returns {Promise<number|null>} what run gives; its error is passed on
+ */
+export async function observeRemote(task, role, run) {
+  const { projectRootDir: root, ID: id } = task;
+  const row = { role, remote: true, started: new Date().toISOString(), state: "running" };
+  if (role === "job")
+    row.job_number = String(task.jobID).slice(0, 64);
+  else
+    row.output_bytes = 0; //SSH gives stdout and stderr together
+  if (root && id)
+    addEntry(root, id, row);
+
+  try {
+    const rt = await run((chunk)=>{
+      row.output_bytes += Buffer.byteLength(chunk);
+    });
+    //null: WHEEL stopped following it, because the run was stopped
+    row.state = rt === null ? "interrupted" : Number(rt) === 0 ? "finished" : "failed";
+    if (rt !== null)
+      row.exit_code = Number(rt);
+    return rt;
+  } catch (err) {
+    //a job scheduler's failure code, or a connection that was lost: then the end is not known
+    row.state = err instanceof Error ? "unknown" : "failed";
+    //the failure code is a word such as FAILED; the exit status of the job is left in the task
+    if (row.state === "failed" && role === "job" && Number.isInteger(task.rt))
+      row.exit_code = task.rt;
+    throw err;
+  } finally {
+    row.ended = new Date().toISOString();
+  }
 }
 
 /**A job submission that gave no job number: fixed codes only, as in remoteAnswers.js. */

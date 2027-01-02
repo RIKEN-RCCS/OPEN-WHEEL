@@ -411,7 +411,7 @@ export function registerHostAndRunTools(server, clientID, actor) {
   }));
 
   server.registerTool("component_log", {
-    description: "Local process history since project start. For a task on a remote host it only holds job submissions that gave no job number (role submit; state refused, unclear or not_sent). Each entry identifies its role (task or checker), times, byte counts and process exit status. Use project_status for saved states.",
+    description: "History of a component's processes and jobs since project start: times, byte counts and exit status, never the output itself. Roles: task, checker; job (sent to a job scheduler, with its job_number; exit_code is what the scheduler reported); submit (a submission that gave no job number; state refused, unclear or not_sent). remote: true means that it ran on a remote host; state unknown means that WHEEL lost sight of it, not that it failed. Use project_status for saved states.",
     inputSchema: { project: P, component_id: z.string() }
   }, wrap(async ({ project, component_id })=>{
     const root = resolveProject(project);

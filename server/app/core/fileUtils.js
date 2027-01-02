@@ -28,6 +28,27 @@ const _internal = {
  */
 export async function readJsonGreedy(filename, retry) {
   const retries = typeof retry === "number" ? retry : 10;
+  //an error from fs (e.g. ENOENT) has no JS stack; keep the caller's one to add it to the error
+  const caller = {};
+  Error.captureStackTrace(caller, readJsonGreedy);
+
+  try {
+    return await readJsonGreedyWithRetry(filename, retries);
+  } catch (err) {
+    if (err instanceof Error && typeof caller.stack === "string") {
+      err.stack = `${err.stack}\n    readJsonGreedy was called from${caller.stack.replace(/^[^\n]*/, "")}`;
+    }
+    throw err;
+  }
+}
+
+/**
+ * read Json file with retry (body of readJsonGreedy)
+ * @param {string} filename - filename to be read
+ * @param {number} retries - max number of retry
+ * @returns {Promise<object>} - parsed JSON data
+ */
+async function readJsonGreedyWithRetry(filename, retries) {
   return _internal.promiseRetry(async (retry)=>{
     const buf = await _internal.fs.readFile(filename)
       .catch((e)=>{

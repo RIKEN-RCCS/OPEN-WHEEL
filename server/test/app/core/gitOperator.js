@@ -317,6 +317,28 @@ describe("git operator UT", function () {
         expect(renamed).not.to.have.members(["new1", "new2", "foo", "bar", "baz", "hoge", "huga", "hige", "piyo", "puyo", "poyo", "punyu"]);
         expect(untracked).not.to.have.members(["new1", "new2", "foo", "bar", "baz", "hoge", "huga", "hige", "piyo", "puyo", "huga2", "hige2"]);
       });
+      it("should return the names which contain spaces or non-ASCII characters as they are", async ()=>{
+        //git status --short quotes such names ("a b.txt") and escapes non-ASCII characters in octal
+        await fs.outputFile(path.resolve(testDirRoot, "to be modified.txt"), "before");
+        await fs.outputFile(path.resolve(testDirRoot, "削除する.txt"), "delete");
+        await fs.outputFile(path.resolve(testDirRoot, "old name.txt"), "rename");
+        await asyncExecFile("git", ["add", "."], { cwd: testDirRoot });
+        await asyncExecFile("git", ["commit", "-m", "add files with spaces and non-ASCII characters"], { cwd: testDirRoot });
+        await fs.outputFile(path.resolve(testDirRoot, "to be modified.txt"), "after");
+        await fs.remove(path.resolve(testDirRoot, "削除する.txt"));
+        await fs.move(path.resolve(testDirRoot, "old name.txt"), path.resolve(testDirRoot, "新しい name.txt"));
+        await fs.outputFile(path.resolve(testDirRoot, "a b.txt"), "new");
+        await fs.outputFile(path.resolve(testDirRoot, "日本語.txt"), "new");
+        await asyncExecFile("git", ["add", "."], { cwd: testDirRoot });
+        await fs.outputFile(path.resolve(testDirRoot, "未追跡 file.txt"), "untracked");
+
+        const { added, modified, deleted, renamed, untracked } = await gitStatus(testDirRoot);
+        expect(added).to.include.members(["a b.txt", "日本語.txt"]);
+        expect(modified).to.include.members(["to be modified.txt"]);
+        expect(deleted).to.include.members(["削除する.txt"]);
+        expect(renamed).to.include.members(["新しい name.txt"]);
+        expect(untracked).to.include.members(["未追跡 file.txt"]);
+      });
       it("should be rejected if specified path does not exist", ()=>{
         return expect(gitStatus(path.resolve(testDirRoot, "ponyo"))).to.be.rejected;
       });
@@ -686,6 +708,21 @@ describe("git operator UT", function () {
 
         const unsavedFiles = await getUnsavedFiles(testDirRoot);
         expect(unsavedFiles).to.deep.equal([{ status: "modified", name: "script2.sh" }]);
+      });
+
+      it("should handle the scripts whose names contain spaces or non-ASCII characters in the same way", async ()=>{
+        const modeOnly = path.resolve(testDirRoot, "run script.sh");
+        const changed = path.resolve(testDirRoot, "実行 script.sh");
+        await fs.outputFile(modeOnly, "#!/bin/bash\necho hello\n");
+        await fs.outputFile(changed, "#!/bin/bash\necho hello\n");
+        await asyncExecFile("git", ["add", "."], { cwd: testDirRoot });
+        await asyncExecFile("git", ["commit", "-m", "add scripts"], { cwd: testDirRoot });
+
+        await addX(modeOnly);
+        await fs.outputFile(changed, "#!/bin/bash\necho changed\n");
+
+        const unsavedFiles = await getUnsavedFiles(testDirRoot);
+        expect(unsavedFiles).to.deep.equal([{ status: "modified", name: "実行 script.sh" }]);
       });
 
       it("should still report a script as unsaved when both its content and permission were changed", async ()=>{
